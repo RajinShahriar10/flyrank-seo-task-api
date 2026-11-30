@@ -96,6 +96,30 @@ def extract_bearer_token(request: Request) -> str:
     return parts[1]
 
 
+def verify_token(token: str) -> dict:
+    """Ask Supabase to validate the JWT, then return safe profile fields."""
+    client = require_supabase()
+    try:
+        response = client.auth.get_user(token)
+    except Exception:
+        raise HTTPException(
+            status_code=401, detail={"error": "Invalid or expired token"}
+        )
+    user = getattr(response, "user", None)
+    if user is None and isinstance(response, dict):
+        user = response.get("user")
+    if user is None:
+        raise HTTPException(
+            status_code=401, detail={"error": "Invalid or expired token"}
+        )
+    data = to_dict(user)
+    return {
+        "id": data.get("id"),
+        "email": data.get("email"),
+        "created_at": data.get("created_at"),
+    }
+
+
 @app.get("/", tags=["Meta"], summary="Describe this API")
 def root():
     return {"name": "Auth API", "docs": "/docs"}
@@ -154,8 +178,4 @@ def public_info():
 
 @app.get("/protected/profile", tags=["Protected"], summary="Private user profile")
 def profile(request: Request):
-    token = extract_bearer_token(request)
-    return {
-        "message": "Token received; verification arrives in Stage 3",
-        "token_length": len(token),
-    }
+    return verify_token(extract_bearer_token(request))
