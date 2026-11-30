@@ -10,9 +10,12 @@ from pathlib import Path
 
 import psycopg
 
-DATABASE_URL = os.getenv(
-    "DATABASE_URL", "postgresql://tasks:tasks@localhost:5432/tasks"
-)
+DATABASE_URL = os.getenv("DATABASE_URL")
+if not DATABASE_URL:
+    raise RuntimeError(
+        "DATABASE_URL must be set when STORAGE_BACKEND=postgres "
+        "(copy .env.example to .env)"
+    )
 
 SEED_TASKS = [
     (1, "Audit /pricing for broken links", False),

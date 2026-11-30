@@ -1,8 +1,7 @@
 """Stretch proof: EXPLAIN ANALYZE with and without idx_tasks_done.
 
-Run against the live compose stack:
-    set DATABASE_URL=postgresql://tasks:tasks@localhost:5432/tasks
-    python scripts/explain_index.py
+Run against the live compose stack (the app container already has DATABASE_URL):
+    Get-Content scripts/explain_index.py | docker compose exec -T app python -
 
 It seeds 100,000 demo rows with only 1 in 1000 marked done, so the predicate
 is selective enough for the planner to prefer an index. The index is restored
@@ -13,7 +12,9 @@ import os
 
 import psycopg
 
-URL = os.getenv("DATABASE_URL", "postgresql://tasks:tasks@localhost:5432/tasks")
+URL = os.getenv("DATABASE_URL")
+if not URL:
+    raise SystemExit("Set DATABASE_URL from .env before running this script.")
 QUERY = "SELECT id, title, done FROM tasks WHERE done = %s"
 
 

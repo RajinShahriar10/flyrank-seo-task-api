@@ -55,10 +55,10 @@ Docker Desktop is required (see [install steps](#install-docker-if-not-present))
 
 ```cmd
 copy .env.example .env
-docker compose up --build -d
+docker compose up
 ```
 
-Open http://localhost:8000/docs. The Postgres service is healthy-checked with `pg_isready`, and the app waits for it before starting. `STORAGE_BACKEND=postgres` and `DATABASE_URL` come from `.env`; the hostname `db` is the compose service name.
+`docker compose up --build -d` is the same stack with a forced rebuild in the background. Open http://localhost:8000/docs. The Postgres service is healthy-checked with `pg_isready`, and the app waits for it before starting. `STORAGE_BACKEND=postgres` and `DATABASE_URL` come from `.env`; the hostname `db` is the compose service name. No credential has a code fallback: Compose requires the `.env` variables, and `postgres_repository.py` refuses to start without `DATABASE_URL`.
 
 ### Environment
 
@@ -71,7 +71,50 @@ Open http://localhost:8000/docs. The Postgres service is healthy-checked with `p
 | `POSTGRES_USER/PASSWORD/DB` | `tasks` / `tasks` / `tasks` | compose substitutes into the db container |
 | `REDIS_URL` | `redis://cache:6379/0` | optional stretch ping |
 
-Postgres is published on `localhost:5432`. For a non-Docker local run override in the shell: `set DATABASE_URL=postgresql://tasks:tasks@localhost:5432/tasks`. For host-side `psql`, set `PGPASSWORD=tasks`; using `docker compose exec db psql ...` avoids that entirely.
+Postgres is published on `localhost:5432`. For a non-Docker local run override in the shell: `set DATABASE_URL=postgresql://tasks:tasks@localhost:5432/tasks`. For host-side `psql`, set `PGPASSWORD=tasks`; using `docker compose exec db psql ...` avoids that entirely. The values shown are the placeholders from `.env.example`, not secrets in code.
+
+## Endpoints (unchanged from A1/A2)
+
+| Method | Path | What it does | Success | Error |
+| --- | --- | --- | --- | --- |
+| `GET` | `/tasks` | List, filter and paginate | `200` | `400` for bad `limit`/`offset` |
+| `GET` | `/tasks/{id}` | Return one task | `200` | `404` `{"error":"Task 99 not found"}` |
+| `POST` | `/tasks` | Create from `{"title":"..."}` | `201` | `400` `{"error":"Title must not be empty"}` |
+| `PUT` | `/tasks/{id}` | Update `title` and/or `done` | `200` | `400` invalid body, `404` unknown id |
+| `DELETE` | `/tasks/{id}` | Remove a task | `204` empty body | `404` unknown id |
+
+Extras kept from earlier stages: `GET /`, `GET /health`, `GET /stats`, `POST /reset`. Interactive docs: `/docs`.
+
+## Full CRUD cycle against Postgres
+
+Real `curl -i` output from the live stack (status lines and bodies abridged, order preserved):
+
+```console
+$ curl -i -X POST ... -d '{"title":"CRUD proof"}'
+HTTP/1.1 201 Created
+{"id":4,"title":"CRUD proof","done":false}
+
+$ curl -i http://localhost:8000/tasks/4
+HTTP/1.1 200 OK
+{"id":4,"title":"CRUD proof","done":false}
+
+$ curl -i -X PUT ... -d '{"done":true}' http://localhost:8000/tasks/4
+HTTP/1.1 200 OK
+{"id":4,"title":"CRUD proof","done":true}
+
+$ curl -i -X DELETE http://localhost:8000/tasks/4
+HTTP/1.1 204 No Content
+
+$ curl -i http://localhost:8000/tasks/4
+HTTP/1.1 404 Not Found
+{"error":"Task 4 not found"}
+
+$ curl -i -X POST ... -d '{"title":""}'
+HTTP/1.1 400 Bad Request
+{"error":"Title must not be empty"}
+```
+
+The probe row was deleted; the database is back to the three seeded jobs.
 
 ## Persistence proof (app restart **and** container restart)
 
@@ -123,11 +166,16 @@ docker compose exec db psql -U tasks -d tasks -c "SELECT * FROM tasks;"
 docker compose exec db psql -U tasks -d tasks -c "SELECT COUNT(*) FROM tasks;"
 ```
 
+![psql showing the tasks table and its three seeded rows](docs/postgres-data-text.png)
+
+The image above is rendered from the live `psql` session in the `db` container (`\dt` plus `SELECT`); a raw full-desktop capture is also committed as [`docs/postgres-data.png`](docs/postgres-data.png).
+
 `db/init.sql` is mounted at `/docker-entrypoint-initdb.d/init.sql`, so a fresh volume creates the table, indexes and three seeds automatically. The app also executes the same file at startup, which makes a partially initialized volume self-heal. Seeds are guarded by `WHERE NOT EXISTS (SELECT 1 FROM tasks)` and the identity sequence is set to `MAX(id)`, so example tasks never multiply and new ids never collide.
 
 ## Stretch goals
 
 - **Redis:** compose starts `cache` (`redis:7-alpine`) with a healthcheck. When `REDIS_URL` is set, `cache.py` sends `PING` once at startup and logs `pong`. A missing Redis logs a warning but never blocks the API, so it stays optional.
+- **Database health check:** Compose's `pg_isready` healthcheck gates `depends_on`; a load balancer would use the same signal to stop sending traffic to an instance whose database is unhealthy.
 - **Index proof:** `scripts/explain_index.py` seeds 100,000 rows with only 1 in 1000 `done`, drops `idx_tasks_done`, runs `EXPLAIN ANALYZE`, recreates the index, warms it, and runs it again. Run it through the app container, which already has the `db` URL:
   `Get-Content scripts/explain_index.py | docker compose exec -T app python -`
   Real output:
