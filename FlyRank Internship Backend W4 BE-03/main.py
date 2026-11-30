@@ -1,8 +1,9 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, Security
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel
 
 from auth_client import supabase
@@ -26,6 +27,9 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+# Registers the bearer security scheme in OpenAPI, powering /docs Authorize.
+security = HTTPBearer(auto_error=False)
 
 
 @app.exception_handler(HTTPException)
@@ -120,6 +124,15 @@ def verify_token(token: str) -> dict:
     }
 
 
+def get_current_user(
+    request: Request,
+    credentials: HTTPAuthorizationCredentials | None = Security(security),
+) -> dict:
+    """Reusable FastAPI dependency: every protected route depends on this."""
+    token = credentials.credentials if credentials else extract_bearer_token(request)
+    return verify_token(token)
+
+
 @app.get("/", tags=["Meta"], summary="Describe this API")
 def root():
     return {"name": "Auth API", "docs": "/docs"}
@@ -177,5 +190,31 @@ def public_info():
 
 
 @app.get("/protected/profile", tags=["Protected"], summary="Private user profile")
-def profile(request: Request):
-    return verify_token(extract_bearer_token(request))
+def profile(current_user: dict = Depends(get_current_user)):
+    return current_user
+
+
+@app.get("/protected/dashboard", tags=["Protected"], summary="Second protected route")
+def dashboard(current_user: dict = Depends(get_current_user)):
+    return {
+        "message": f"Welcome, {current_user['email']}",
+        "user_id": current_user["id"],
+    }
+
+
+@app.post(
+    "/auth/logout",
+    tags=["Auth"],
+    summary="Revoke the current session",
+    status_code=204,
+)
+def logout(request: Request, current_user: dict = Depends(get_current_user)):
+    token = extract_bearer_token(request)
+    client = require_supabase()
+    try:
+        client.auth.admin.sign_out(token, "global")
+    except Exception:
+        raise HTTPException(
+            status_code=401, detail={"error": "Invalid or expired token"}
+        )
+    return Response(status_code=204)
