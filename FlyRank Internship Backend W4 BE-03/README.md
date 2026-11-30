@@ -12,4 +12,6 @@ python run.py
 
 Fill `SUPABASE_URL` and `SUPABASE_KEY` in `.env` from your Supabase project's **Project Settings → API**. `PORT` defaults to `3000`.
 
-Open http://localhost:3000/docs for Swagger UI.
+Open http://localhost:3000/docs for Swagger UI. The **Authorize** padlock accepts a Bearer JWT; protected routes carry the lock icon.
+
+![Swagger UI showing the auth routes and bearer authorization](docs/swagger-auth.png)

@@ -23,9 +23,22 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="Auth API",
-    description="Supabase Auth with protected FastAPI routes.",
+    description=(
+        "Supabase Auth with protected FastAPI routes. "
+        "Use the Authorize button in Swagger UI to paste a Bearer JWT."
+    ),
     version="1.0.0",
     lifespan=lifespan,
+    swagger_ui_parameters={"persistAuthorization": True},
+    openapi_tags=[
+        {"name": "Meta", "description": "Health and discovery endpoints."},
+        {"name": "Auth", "description": "Sign up, log in and log out with Supabase."},
+        {"name": "Public", "description": "Open to everyone, no token required."},
+        {
+            "name": "Protected",
+            "description": "Require Authorization: Bearer <access_token>.",
+        },
+    ],
 )
 
 # Registers the bearer security scheme in OpenAPI, powering /docs Authorize.
