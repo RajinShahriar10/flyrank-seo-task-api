@@ -85,6 +85,17 @@ def clean_credentials(payload: Credentials) -> tuple[str, str]:
     return email, password
 
 
+def extract_bearer_token(request: Request) -> str:
+    """Read Authorization: Bearer <token>, with the required 401 error shape."""
+    header = request.headers.get("Authorization")
+    if not header:
+        raise HTTPException(status_code=401, detail={"error": "Access token required"})
+    parts = header.split()
+    if len(parts) != 2 or parts[0].lower() != "bearer" or not parts[1]:
+        raise HTTPException(status_code=401, detail={"error": "Access token required"})
+    return parts[1]
+
+
 @app.get("/", tags=["Meta"], summary="Describe this API")
 def root():
     return {"name": "Auth API", "docs": "/docs"}
@@ -133,4 +144,18 @@ def login(payload: Credentials):
         "refresh_token": refresh_token,
         "token_type": "bearer",
         "user": to_dict(getattr(response, "user", None)),
+    }
+
+
+@app.get("/public/info", tags=["Public"], summary="Public information")
+def public_info():
+    return {"message": "Welcome stranger! This info is public."}
+
+
+@app.get("/protected/profile", tags=["Protected"], summary="Private user profile")
+def profile(request: Request):
+    token = extract_bearer_token(request)
+    return {
+        "message": "Token received; verification arrives in Stage 3",
+        "token_length": len(token),
     }
