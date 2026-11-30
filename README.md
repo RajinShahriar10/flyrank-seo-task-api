@@ -71,8 +71,7 @@ Open http://localhost:8000/docs. The Postgres service is healthy-checked with `p
 | `POSTGRES_USER/PASSWORD/DB` | `tasks` / `tasks` / `tasks` | compose substitutes into the db container |
 | `REDIS_URL` | `redis://cache:6379/0` | optional stretch ping |
 
-For a non-Docker local run against a published port, override in the shell:
-`set DATABASE_URL=postgresql://tasks:tasks@localhost:5432/tasks`
+Postgres is published on `localhost:5432`. For a non-Docker local run override in the shell: `set DATABASE_URL=postgresql://tasks:tasks@localhost:5432/tasks`. For host-side `psql`, set `PGPASSWORD=tasks`; using `docker compose exec db psql ...` avoids that entirely.
 
 ## Persistence proof (app restart **and** container restart)
 
@@ -88,9 +87,34 @@ curl -i http://localhost:8000/tasks
 docker compose exec db psql -U tasks -d tasks -c "SELECT id, title, done FROM tasks ORDER BY id;"
 ```
 
-The created row must appear in all three `GET /tasks` calls and in the `psql` output. `docker compose down` **keeps** the named volume `pgdata`; `docker compose down -v` deliberately deletes it and the next `up` re-seeds the three example jobs.
+The row appeared in all three `GET /tasks` calls and in `psql` after both restarts. Real output (abridged):
 
-> Results of this run will be pasted here once Docker Desktop is installed in the working environment. The API-side assertion is already automated locally in `tests/test_api.py` (9 tests pass with the SQLite repository); the container restart check needs the live stack.
+```console
+$ curl -i -X POST ... -d "{\"title\":\"Persists across restarts\"}"
+HTTP/1.1 201 Created
+{"id":4,"title":"Persists across restarts","done":false}
+
+$ docker compose restart app
+$ curl -s http://localhost:8000/tasks
+[ ... {"id":4,"title":"Persists across restarts","done":false} ]
+
+$ docker compose down && docker compose up -d
+$ curl -s http://localhost:8000/tasks
+[ ... {"id":4,"title":"Persists across restarts","done":false} ]
+
+$ docker compose exec db psql -U tasks -d tasks -c "SELECT id, title, done FROM tasks ORDER BY id;"
+ id |              title              | done
+----+---------------------------------+------
+  1 | Audit /pricing for broken links | f
+  2 | Generate sitemap for /blog      | t
+  3 | Check meta titles on /docs      | f
+  4 | Persists across restarts        | f
+(4 rows)
+```
+
+Recreating the `db` container after editing `docker-compose.yml` also kept the same rows — a fourth persistence check. `docker compose down` **keeps** the named volume `pgdata`; `docker compose down -v` deliberately deletes it and the next `up` re-seeds the three example jobs. Redis ping was captured in the app logs: `[cache] Redis ping: pong`.
+
+Unit tests: `python -m pytest -q` → **9 passed** with the SQLite repository.
 
 ## Database viewer / SQL
 
@@ -104,8 +128,24 @@ docker compose exec db psql -U tasks -d tasks -c "SELECT COUNT(*) FROM tasks;"
 ## Stretch goals
 
 - **Redis:** compose starts `cache` (`redis:7-alpine`) with a healthcheck. When `REDIS_URL` is set, `cache.py` sends `PING` once at startup and logs `pong`. A missing Redis logs a warning but never blocks the API, so it stays optional.
-- **Index proof:** `scripts/explain_index.py` seeds 1,000 rows, drops `idx_tasks_done`, runs `EXPLAIN ANALYZE`, recreates the index, and runs it again. Run it after the stack is up:
-  `set DATABASE_URL=postgresql://tasks:tasks@localhost:5432/tasks && python scripts/explain_index.py`
+- **Index proof:** `scripts/explain_index.py` seeds 100,000 rows with only 1 in 1000 `done`, drops `idx_tasks_done`, runs `EXPLAIN ANALYZE`, recreates the index, warms it, and runs it again. Run it through the app container, which already has the `db` URL:
+  `Get-Content scripts/explain_index.py | docker compose exec -T app python -`
+  Real output:
+
+```console
+--- BEFORE (no index on done) ---
+Seq Scan on tasks  ... (actual time=0.006..10.666 rows=101 loops=1)
+  Filter: done
+  Rows Removed by Filter: 99903
+Execution Time: 10.686 ms
+
+--- AFTER (idx_tasks_done, warm) ---
+Index Scan using idx_tasks_done on tasks  ... (actual time=0.010..0.065 rows=101 loops=1)
+  Index Cond: (done = true)
+Execution Time: 0.082 ms
+```
+
+~130× faster for the same 101 rows. The demo rows were then removed with `POST /reset`.
 
 ## Tests
 
@@ -124,4 +164,4 @@ python -m pytest -q
 
 ## Commit trail
 
-Previous history: A1 `hello server` → `Stage 7: AI vs me`, then A2 `Stage 0: create SQLite database` → `Extras: SQL indexes and migration notes`. A3 commits: Postgres repository and schema, Docker/compose wiring, documentation and verification. The old in-memory and SQLite snapshots are kept in archived sibling folders locally and are gitignored.
+Previous history: A1 `hello server` → `Stage 7: AI vs me`, then A2 `Stage 0: create SQLite database` → `Extras: SQL indexes and migration notes`. A3: `BE-04 Stage 0: Postgres repository and init SQL` → `BE-04 Stage 1: swap storage via env and Docker compose` → `BE-04 Stage 2: docs, persistence proof, EXPLAIN script` → `BE-04 Stage 3: verify live stack and record results`. The old in-memory and SQLite snapshots are kept in archived sibling folders locally and are gitignored.

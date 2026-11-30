@@ -4,8 +4,9 @@ Run against the live compose stack:
     set DATABASE_URL=postgresql://tasks:tasks@localhost:5432/tasks
     python scripts/explain_index.py
 
-It needs at least a few hundred rows for the planner to prefer an index, so
-the script seeds demo rows first. It restores the index at the end.
+It seeds 100,000 demo rows with only 1 in 1000 marked done, so the predicate
+is selective enough for the planner to prefer an index. The index is restored
+at the end.
 """
 
 import os
@@ -24,11 +25,13 @@ def explain(cursor, label):
 
 
 with psycopg.connect(URL) as connection, connection.cursor() as cursor:
+    # Replace any previous demo rows, then seed a selective distribution:
+    # only 1 in 1000 rows is done, so the planner has a reason to use an index.
+    cursor.execute("DELETE FROM tasks WHERE title LIKE 'Seeded row %'")
     cursor.execute(
         """INSERT INTO tasks (title, done)
-           SELECT 'Seeded row ' || n, n % 2 = 0
-           FROM generate_series(1, 1000) AS n
-           WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE title LIKE 'Seeded row %')"""
+           SELECT 'Seeded row ' || n, n % 1000 = 0
+           FROM generate_series(1, 100000) AS n"""
     )
     connection.commit()
 
@@ -37,4 +40,6 @@ with psycopg.connect(URL) as connection, connection.cursor() as cursor:
 
     cursor.execute("CREATE INDEX idx_tasks_done ON tasks(done)")
     cursor.execute("ANALYZE tasks")
-    explain(cursor, "AFTER (idx_tasks_done)")
+    cursor.execute(QUERY, (True,))  # warm the index cache before measuring
+    cursor.fetchall()
+    explain(cursor, "AFTER (idx_tasks_done, warm)")
