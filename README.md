@@ -116,6 +116,19 @@ HTTP/1.1 400 Bad Request
 
 The probe row was deleted; the database is back to the three seeded jobs.
 
+## Clean-clone round trip
+
+From a fresh clone of published commit `1022461` (the original stack was stopped so the ports were free):
+
+```cmd
+git clone . %TEMP%\flyrank-clean-clone
+cd %TEMP%\flyrank-clean-clone
+copy .env.example .env
+docker compose up -d --build
+```
+
+`GET /tasks` returned `200` with the three seeded rows; `SELECT COUNT(*) FROM tasks` returned `3`. `git ls-files` in the clone showed no `.env`. The clone's volume was removed with `docker compose down -v`, then the original stack was restored with `docker compose up -d`. `-d` only backgrounds the same command; plain `docker compose up` works identically in a foreground terminal.
+
 ## Persistence proof (app restart **and** container restart)
 
 Run these from the repo root after `docker compose up -d`:
@@ -203,6 +216,20 @@ python -m pytest -q
 
 9 tests cover the unchanged A1/A2 contract plus persistence and seeding, using an isolated SQLite file. `tests/conftest.py` forces `STORAGE_BACKEND=sqlite` so a developer's `.env` cannot make unit tests need a running Postgres.
 
+## PDF requirement audit (W3 / A3)
+
+| # | Requirement from the brief | Evidence in this repo |
+| --- | --- | --- |
+| 1 | Postgres container; whole stack starts with one command | `docker-compose.yml` `db` service; `copy .env.example .env` then `docker compose up` |
+| 2 | Connection string from gitignored `.env`, `.env.example` committed, no hardcoded credentials | `.gitignore`, `.env.example`, `repository.py`, `postgres_repository.py` (fails without `DATABASE_URL`), no credential fallbacks in Compose |
+| 3 | Table auto-created; three seeds only on first run | `db/init.sql`, mounted and also applied by `init_db()`; `WHERE NOT EXISTS` guard |
+| 4 | Five CRUD endpoints on Postgres, same shapes, parameterized queries | `main.py` route table above; `%s` placeholders in `postgres_repository.py` |
+| 5 | `200`/`201`/`204`, `400`/`404` with JSON `error` | Full `curl -i` cycle above |
+| 6 | Persistence across `docker compose down` → `up` | Named `pgdata` volume; real before/after `psql` output above |
+| 7 | Public repo, README, one-command run, `.env.example`, endpoint table, `curl -i`, DB screenshot | This README, [endpoint table](#endpoints-unchanged-from-a1a2), [screenshot](docs/postgres-data-text.png), public GitHub history |
+
+Optional work completed: Redis `PING`, `EXPLAIN ANALYZE` index proof, a database healthcheck with a load-balancer note. Not attempted: multi-stage Dockerfile and the optional Stage 6 AI rematch. Neither is required by the seven boxes.
+
 ## Install Docker (if not present)
 
 1. Install WSL2 in an **elevated** PowerShell: `wsl --install`
@@ -212,4 +239,4 @@ python -m pytest -q
 
 ## Commit trail
 
-Previous history: A1 `hello server` → `Stage 7: AI vs me`, then A2 `Stage 0: create SQLite database` → `Extras: SQL indexes and migration notes`. A3: `BE-04 Stage 0: Postgres repository and init SQL` → `BE-04 Stage 1: swap storage via env and Docker compose` → `BE-04 Stage 2: docs, persistence proof, EXPLAIN script` → `BE-04 Stage 3: verify live stack and record results`. The old in-memory and SQLite snapshots are kept in archived sibling folders locally and are gitignored.
+Previous history: A1 `hello server` → `Stage 7: AI vs me`, then A2 `Stage 0: create SQLite database` → `Extras: SQL indexes and migration notes`. A3: `BE-04 Stage 0: Postgres repository and init SQL` → `BE-04 Stage 1: swap storage via env and Docker compose` → `BE-04 Stage 2: docs, persistence proof, EXPLAIN script` → `BE-04 Stage 3: verify live stack and record results` → `BE-04 Stage 4: tighten secrets and document CRUD contract` → `BE-04 Stage 5: clean-clone verification and PDF audit`. The old in-memory and SQLite snapshots are kept in archived sibling folders locally and are gitignored.

@@ -4,6 +4,7 @@ __pycache__/
 .pytest_cache/
 *.egg-info/
 *.db
+*.pdf
 .env
 FlyRank Internship Backend W2/
 FlyRank Internship Backend W3/
