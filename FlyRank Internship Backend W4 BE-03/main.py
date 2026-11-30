@@ -1,6 +1,9 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from auth_client import supabase
 
@@ -25,6 +28,63 @@ app = FastAPI(
 )
 
 
+@app.exception_handler(HTTPException)
+async def http_error_handler(request: Request, exc: HTTPException):
+    """Return the assignment's flat {"error": "..."} shape."""
+    detail = exc.detail
+    if isinstance(detail, dict) and "error" in detail:
+        content = detail
+    else:
+        content = {"error": str(detail)}
+    return JSONResponse(status_code=exc.status_code, content=content, headers=exc.headers)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request: Request, exc: RequestValidationError):
+    return JSONResponse(
+        status_code=400,
+        content={"error": "email and password are required"},
+    )
+
+
+class Credentials(BaseModel):
+    email: str | None = None
+    password: str | None = None
+
+
+def require_supabase():
+    if supabase is None:
+        raise HTTPException(
+            status_code=503,
+            detail={"error": "Supabase is not configured"},
+        )
+    return supabase
+
+
+def to_dict(value):
+    """Normalize Supabase's Pydantic models and plain dicts to JSON-ready data."""
+    if value is None:
+        return None
+    if isinstance(value, dict):
+        return value
+    if hasattr(value, "model_dump"):
+        return value.model_dump(mode="json")
+    if hasattr(value, "dict"):
+        return value.dict()
+    return str(value)
+
+
+def clean_credentials(payload: Credentials) -> tuple[str, str]:
+    email = (payload.email or "").strip()
+    password = payload.password or ""
+    if not email or not password:
+        raise HTTPException(
+            status_code=400,
+            detail={"error": "email and password are required"},
+        )
+    return email, password
+
+
 @app.get("/", tags=["Meta"], summary="Describe this API")
 def root():
     return {"name": "Auth API", "docs": "/docs"}
@@ -33,3 +93,44 @@ def root():
 @app.get("/health", tags=["Meta"], summary="Health check")
 def health():
     return {"status": "ok"}
+
+
+@app.post("/auth/signup", tags=["Auth"], summary="Create a Supabase user", status_code=201)
+def signup(payload: Credentials):
+    email, password = clean_credentials(payload)
+    client = require_supabase()
+    try:
+        response = client.auth.sign_up({"email": email, "password": password})
+    except Exception:
+        raise HTTPException(status_code=400, detail={"error": "Could not create account"})
+    user = getattr(response, "user", None)
+    if user is None and isinstance(response, dict):
+        user = response.get("user")
+    return {"user": to_dict(user)}
+
+
+@app.post("/auth/login", tags=["Auth"], summary="Log in and receive a JWT")
+def login(payload: Credentials):
+    email, password = clean_credentials(payload)
+    client = require_supabase()
+    try:
+        response = client.auth.sign_in_with_password(
+            {"email": email, "password": password}
+        )
+    except Exception:
+        raise HTTPException(
+            status_code=401, detail={"error": "Invalid login credentials"}
+        )
+    session = getattr(response, "session", None)
+    access_token = getattr(session, "access_token", None)
+    refresh_token = getattr(session, "refresh_token", None)
+    if not access_token:
+        raise HTTPException(
+            status_code=401, detail={"error": "Invalid login credentials"}
+        )
+    return {
+        "access_token": access_token,
+        "refresh_token": refresh_token,
+        "token_type": "bearer",
+        "user": to_dict(getattr(response, "user", None)),
+    }
