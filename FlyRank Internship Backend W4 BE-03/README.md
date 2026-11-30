@@ -41,7 +41,7 @@ Open http://localhost:3000/docs. The **Authorize** padlock accepts the access to
 | `GET` | `/` | none | `200` discovery JSON | — |
 | `GET` | `/health` | none | `200 {"status":"ok"}` | — |
 | `GET` | `/public/info` | none | `200 {"message":"Welcome stranger! This info is public."}` | — |
-| `POST` | `/auth/signup` | none | `201 {"user":{...}}` | `400` missing fields / signup failure |
+| `POST` | `/auth/signup` | none | `201 {"user":{...}}` | `400` missing fields / invalid account, `429` provider rate limit |
 | `POST` | `/auth/login` | none | `200 {"access_token":...,"refresh_token":...}` | `400` missing fields, `401` bad credentials |
 | `POST` | `/auth/logout` | Bearer JWT | `204` empty body | `401` missing/invalid token |
 | `GET` | `/protected/profile` | Bearer JWT | `200 {id,email,created_at}` | `401` missing/invalid token |
@@ -100,7 +100,7 @@ Using `Security(HTTPBearer(...))` registers the `HTTPBearer` scheme in OpenAPI, 
 python -m pytest -q
 ```
 
-**12 passed** locally with a fake Supabase client: signup/login validation, public access, missing/malformed tokens, valid/tampered tokens, the second protected route, logout revocation, and the OpenAPI bearer scheme. This keeps unit tests offline; the live Supabase round trip is done with the curl commands above after `.env` is filled.
+**13 passed** locally with a fake Supabase client: signup/login validation, provider error forwarding, public access, missing/malformed tokens, valid/tampered tokens, the second protected route, logout revocation, and the OpenAPI bearer scheme. This keeps unit tests offline; the live Supabase round trip is done with the curl commands below after `.env` is filled.
 
 ## Requirements checklist
 

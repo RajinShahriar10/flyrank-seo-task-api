@@ -162,8 +162,15 @@ def signup(payload: Credentials):
     client = require_supabase()
     try:
         response = client.auth.sign_up({"email": email, "password": password})
-    except Exception:
-        raise HTTPException(status_code=400, detail={"error": "Could not create account"})
+    except Exception as exc:
+        # Forward Supabase's own message so test failures are actionable.
+        # Typical cases: invalid email domain (400) and free-tier email rate
+        # limit (429). Never echo request bodies or credentials.
+        status = getattr(exc, "status", None)
+        if not isinstance(status, int) or not 400 <= status < 500:
+            status = 400
+        message = str(exc) or "Could not create account"
+        raise HTTPException(status_code=status, detail={"error": message})
     user = getattr(response, "user", None)
     if user is None and isinstance(response, dict):
         user = response.get("user")

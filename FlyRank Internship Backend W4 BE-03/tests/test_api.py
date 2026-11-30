@@ -42,6 +42,16 @@ def test_signup_success(api):
     assert response.json()["user"]["email"] == "new@example.com"
 
 
+def test_signup_forwards_supabase_error(api):
+    client, _ = api
+    response = client.post(
+        "/auth/signup",
+        json={"email": "rate-limit@example.com", "password": "password123"},
+    )
+    assert response.status_code == 429
+    assert response.json() == {"error": "email rate limit exceeded"}
+
+
 def test_login_wrong_password(api):
     client, _ = api
     response = client.post(

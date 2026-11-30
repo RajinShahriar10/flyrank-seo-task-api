@@ -46,6 +46,10 @@ class FakeAuth:
         self.admin = SimpleNamespace(sign_out=self.sign_out)
 
     def sign_up(self, payload):
+        if payload["email"].startswith("rate-limit@"):
+            error = RuntimeError("email rate limit exceeded")
+            error.status = 429
+            raise error
         return FakeAuthResponse(FakeUser(email=payload["email"]))
 
     def sign_in_with_password(self, payload):
