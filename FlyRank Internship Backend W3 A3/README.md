@@ -120,11 +120,11 @@ The probe row was deleted; the database is back to the three seeded jobs.
 
 ## Clean-clone round trip
 
-From a fresh clone of published commit `1022461` (the original stack was stopped so the ports were free):
+From a fresh clone of published commit `a637159` (the original stack was stopped so the ports were free):
 
 ```cmd
-git clone . %TEMP%\flyrank-clean-clone
-cd %TEMP%\flyrank-clean-clone
+git clone . %TEMP%\flyrank-clean-clone-reorg
+cd "%TEMP%\flyrank-clean-clone-reorg\FlyRank Internship Backend W3 A3"
 copy .env.example .env
 docker compose up -d --build
 ```
@@ -133,7 +133,7 @@ docker compose up -d --build
 
 ## Persistence proof (app restart **and** container restart)
 
-Run these from the repo root after `docker compose up -d`:
+Run these from this folder after `docker compose up -d`:
 
 ```cmd
 curl -i -X POST http://localhost:8000/tasks -H "Content-Type: application/json" -d "{\"title\":\"Survives both restarts\"}"
