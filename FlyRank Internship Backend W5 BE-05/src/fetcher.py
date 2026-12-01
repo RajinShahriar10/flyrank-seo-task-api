@@ -147,6 +147,10 @@ def fetch(url: str) -> FetchResult:
             # repeated denials make a polite robot a pest.
             raise FetchError(f"status {response.status_code} for {url}")
 
+        # The sandbox declares UTF-8 in its HTML, but its HTTP header omits a
+        # charset. Requests would otherwise guess ISO-8859-1 and turn "£"
+        # into "Â£", so set the declared encoding explicitly.
+        response.encoding = "utf-8"
         html = response.text
         fetched_at = _utc_now()
         target.write_text(html, encoding="utf-8")
