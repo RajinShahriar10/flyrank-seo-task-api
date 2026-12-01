@@ -5,6 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from src.api.routes import router
+from src.llm.service import UntrustworthyOutputError
 
 app = FastAPI(title="BE-07 LLM enrichment", version="1.0.0")
 app.include_router(router)
@@ -22,6 +23,14 @@ async def validation_error_handler(request, exc: RequestValidationError) -> JSON
     return JSONResponse(
         status_code=400,
         content={"error": f"invalid {field}: {first['msg']}"},
+    )
+
+
+@app.exception_handler(UntrustworthyOutputError)
+async def untrustworthy_output_handler(request, exc: UntrustworthyOutputError) -> JSONResponse:
+    return JSONResponse(
+        status_code=422,
+        content={"error": "model output failed validation after one repair"},
     )
 
 

@@ -59,3 +59,28 @@ With `LLM_STUB` unset, three real inputs produced:
 3. Mystery Book → correct `other` with `vague_description`, but confidence `0.7` even though the prompt asks for below `0.5`.
 
 That surprise is exactly why Stage 3 parses and validates instead of trusting pretty text. At this temporary stage the endpoint returned raw text in `raw_model_text`; the final contract never does.
+
+## Stage 3 — parse, validate, repair once, quarantine
+
+`src/llm/service.py` treats the model as untrusted input:
+
+1. Strip a JSON code fence and surrounding prose, find the `{...}` object, then `EnrichmentResult.model_validate_json(...)`.
+2. On failure, call the model **once more** with the original book data, the broken output, the exact Pydantic error, and the sentence “Return only corrected JSON matching the schema.”
+3. On a second failure, return `422 {"error":"model output failed validation after one repair"}` and append a line to `logs/quarantine.jsonl` with timestamp, prompt version, model, input, both raw outputs and the error. The log is gitignored; raw model text is never returned to the caller.
+
+Deliberate break drill: I temporarily replaced the prompt with one demanding `category: "banana"` and forbidding correction. A real call returned:
+
+```text
+HTTP/1.1 422 Unprocessable Entity
+{"error":"model output failed validation after one repair"}
+quarantine_added 1
+record_raw_output_count 2
+record_error_has_banana True
+prompt_restored True
+```
+
+The prompt was restored immediately, and a normal request afterwards returned valid `fiction` JSON. The process never crashed.
+
+`python -m pytest -q` → **10 passed** at this stage, including code-fence stripping, invalid-enum repair, quarantine on second failure, prompt-injection placement (attack text only in the user message) and a route-level assertion that `raw_model_text` never appears.
+
+Commit sequence so far: Stage 0, 1, 2, 3.

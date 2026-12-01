@@ -3,8 +3,8 @@
 from fastapi import APIRouter
 
 from src.config import load_settings
-from src.llm.prompt import PROMPT_VERSION, build_user_message, load_system_prompt, make_client
 from src.llm.schema import BookCategory, BookInput, EnrichmentResult, QualityFlag
+from src.llm.service import enrich as run_enrichment
 
 router = APIRouter()
 
@@ -15,19 +15,20 @@ STUB_RESULT = EnrichmentResult(
     confidence=0.0,
 )
 
+# Deterministic kill-switch fallback; wired properly in Stage 4.
+DISABLED_RESULT = EnrichmentResult(
+    category=BookCategory.OTHER,
+    one_line_summary="AI classification is disabled; nothing was sent to the model.",
+    quality_flags=[QualityFlag.VAGUE_DESCRIPTION],
+    confidence=0.0,
+)
 
-@router.post("/enrich")
-def enrich(payload: BookInput):
+
+@router.post("/enrich", response_model=EnrichmentResult)
+def enrich(payload: BookInput) -> EnrichmentResult:
     settings = load_settings()
     if settings.stub:
         return STUB_RESULT
-
-    # Stage 2 debug shape: raw text is returned only for inspection here.
-    # Stage 3 replaces this with parse + validate + repair + quarantine.
-    client = make_client(settings)
-    completion = client.complete(load_system_prompt(), build_user_message(payload))
-    return {
-        "raw_model_text": completion.text,
-        "prompt_version": PROMPT_VERSION,
-        "duration_ms": completion.duration_ms,
-    }
+    if not settings.enabled:
+        return DISABLED_RESULT
+    return run_enrichment(payload, settings=settings).result
