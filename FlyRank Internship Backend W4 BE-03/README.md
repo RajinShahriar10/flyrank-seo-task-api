@@ -100,7 +100,128 @@ Using `Security(HTTPBearer(...))` registers the `HTTPBearer` scheme in OpenAPI, 
 python -m pytest -q
 ```
 
-**13 passed** locally with a fake Supabase client: signup/login validation, provider error forwarding, public access, missing/malformed tokens, valid/tampered tokens, the second protected route, logout revocation, and the OpenAPI bearer scheme. This keeps unit tests offline; the live Supabase round trip is done with the curl commands below after `.env` is filled.
+**13 passed** locally with a fake Supabase client: signup/login validation, provider error forwarding, public access, missing/malformed tokens, valid/tampered tokens, the second protected route, logout revocation, and the OpenAPI bearer scheme. This keeps unit tests offline; the real Supabase round trip is recorded below.
+
+## Live Supabase proof
+
+Run with `.env` filled and `python run.py`. Supabase Email provider was enabled, **Confirm email** was off, and **Allow new users to sign up** was on. JWTs are redacted below; the full token was never written to the repository. Repeated `date`, `server` and `content-type` headers are omitted after the first call.
+
+### Signup — `201`
+
+```bash
+curl -i -X POST http://localhost:3000/auth/signup \
+  -H "Content-Type: application/json" \
+  -d '{"email":"be03.live.1796089139@gmail.com","password":"password123"}'
+```
+
+```http
+HTTP/1.1 201 Created
+date: Tue, 01 Dec 2026 01:38:59 GMT
+server: uvicorn
+content-length: 1299
+content-type: application/json
+
+{"user":{"id":"6cbd5e46-1dd5-4de9-820d-989256706bbc","email":"be03.live.1796089139@gmail.com","email_confirmed_at":"2026-12-01T01:39:00.327880Z","confirmed_at":"2026-12-01T01:39:00.327880Z","last_sign_in_at":"2026-12-01T01:39:00.336813Z","created_at":"2026-12-01T01:39:00.297736Z","role":"authenticated","app_metadata":{"provider":"email","providers":["email"]},"...":"..."}}
+```
+
+### Login — `200`
+
+```bash
+curl -i -X POST http://localhost:3000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"be03.live.1796089139@gmail.com","password":"password123"}'
+```
+
+```http
+HTTP/1.1 200 OK
+
+{"access_token":"<REDACTED_JWT>","refresh_token":"<REDACTED_REFRESH_TOKEN>","token_type":"bearer","user":{"id":"6cbd5e46-1dd5-4de9-820d-989256706bbc","email":"be03.live.1796089139@gmail.com","email_confirmed_at":"2026-12-01T01:39:00.327880Z","...":"..."}}
+```
+
+### Public route — `200`
+
+```bash
+curl -i http://localhost:3000/public/info
+```
+
+```http
+HTTP/1.1 200 OK
+
+{"message":"Welcome stranger! This info is public."}
+```
+
+### Protected profile without a token — `401`
+
+```bash
+curl -i http://localhost:3000/protected/profile
+```
+
+```http
+HTTP/1.1 401 Unauthorized
+
+{"error":"Access token required"}
+```
+
+### Protected profile with the JWT — `200`
+
+```bash
+curl -i http://localhost:3000/protected/profile \
+  -H "Authorization: Bearer <REDACTED_JWT>"
+```
+
+```http
+HTTP/1.1 200 OK
+
+{"id":"6cbd5e46-1dd5-4de9-820d-989256706bbc","email":"be03.live.1796089139@gmail.com","created_at":"2026-12-01T01:39:00.297736Z"}
+```
+
+Changing one character in the JWT returned:
+
+```http
+HTTP/1.1 401 Unauthorized
+
+{"error":"Invalid or expired token"}
+```
+
+### Second protected route — `200`
+
+```bash
+curl -i http://localhost:3000/protected/dashboard \
+  -H "Authorization: Bearer <REDACTED_JWT>"
+```
+
+```http
+HTTP/1.1 200 OK
+
+{"message":"Welcome, be03.live.1796089139@gmail.com","user_id":"6cbd5e46-1dd5-4de9-820d-989256706bbc"}
+```
+
+### Logout — `204`
+
+```bash
+curl -i -X POST http://localhost:3000/auth/logout \
+  -H "Authorization: Bearer <REDACTED_JWT>"
+```
+
+```http
+HTTP/1.1 204 No Content
+date: Tue, 01 Dec 2026 01:39:15 GMT
+server: uvicorn
+```
+
+The body was empty, as required for `204`. Supabase revokes the session's refresh tokens; an already-issued access token remains valid only until its own expiry.
+
+### Validation cases
+
+```http
+POST /auth/signup {"email":"..."}
+HTTP/1.1 400 Bad Request
+{"error":"email and password are required"}
+
+POST /auth/login {"email":"...","password":"wrong-password"}
+HTTP/1.1 401 Unauthorized
+{"error":"Invalid login credentials"}
+```
 
 ## Requirements checklist
 
@@ -114,10 +235,10 @@ python -m pytest -q
 | Auth check extracted into a reusable dependency | ✅ |
 | Swagger UI at `/docs` with working Bearer Authorization | ✅ |
 | Public GitHub repo, ≥6 clean commits, comprehensive README | ✅ |
-| Live Supabase `curl -i` transcript pasted below | Pending `.env` values |
+| Live Supabase `curl -i` transcript pasted above | ✅ `201/200/401/204/400` recorded on 1 Dec 2026 |
 
 ## Commit trail
 
-`BE-03 Stage 0: setup server and supabase client` → `Stage 1: signup and login routes working` → `Stage 2: public route and unverified protected route` → `Stage 3: profile route token verification` → `Stage 4: auth middleware and logout endpoint` → `Stage 5: Swagger UI documentation with bearer auth` → `Stage 6: publish to GitHub and write README`.
+`BE-03 Stage 0: setup server and supabase client` → `Stage 1: signup and login routes working` → `Stage 2: public route and unverified protected route` → `Stage 3: profile route token verification` → `Stage 4: auth middleware and logout endpoint` → `Stage 5: Swagger UI documentation with bearer auth` → `Stage 6: publish to GitHub and write README` → `BE-03 Live proof: surface Supabase auth errors` → `BE-03 Live proof: record Supabase auth round trip`.
 
 The optional Stage 7 AI rematch was not attempted.
