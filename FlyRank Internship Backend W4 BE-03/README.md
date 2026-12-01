@@ -34,6 +34,10 @@ Open http://localhost:3000/docs. The **Authorize** padlock accepts the access to
 
 ![Swagger UI showing the auth routes and bearer authorization](docs/swagger-auth.png)
 
+The full browser flow was also verified: **Authorize** → paste JWT → `GET /protected/profile` → **Try it out** → **Execute** returned `200` with the user's id, email and created date.
+
+![Swagger UI Try it out response returning 200](docs/swagger-auth-executed.png)
+
 ## API reference
 
 | Method | Path | Auth | Success | Errors |
@@ -209,7 +213,7 @@ date: Tue, 01 Dec 2026 01:39:15 GMT
 server: uvicorn
 ```
 
-The body was empty, as required for `204`. Supabase revokes the session's refresh tokens; an already-issued access token remains valid only until its own expiry.
+The body was empty, as required for `204`. Reusing that same token on `/protected/profile` after logout returned `401 {"error":"Invalid or expired token"}` because the global sign-out revoked the Supabase session. This is the optional "real logout test" from the PDF.
 
 ### Validation cases
 
@@ -237,9 +241,29 @@ HTTP/1.1 401 Unauthorized
 | Public GitHub repo, ≥6 clean commits, comprehensive README | ✅ |
 | Live Supabase `curl -i` transcript pasted above | ✅ `201/200/401/204/400` recorded on 1 Dec 2026 |
 | Fresh clone starts with copied `.env.example` and no committed secrets | ✅ `/health` `200`, `/docs` `200`, `HTTPBearer` in OpenAPI, no `.env` tracked |
+| Full flow works via `curl -i` **and** Swagger Authorize + Try it out | ✅ transcript above and executed Swagger response screenshot |
+| Supabase URL/key never appear in git history | ✅ searched every commit with the live values; zero matches |
+
+## PDF audit — `W4 - Auth - Login & protect.pdf`
+
+| PDF “Done means” item | Evidence | Status |
+| --- | --- | --- |
+| Full flow via `curl -i`: signup → login → protected success → tampered token `401` | Live transcript above | ✅ |
+| Full flow via Swagger UI Authorize + Try it out | `docs/swagger-auth-executed.png` shows `200` with user JSON | ✅ |
+| Public repo, `.env` never in history, one honest commit per stage | Stage 0–6 commits plus proof/doc commits; `git log`; history secret scan | ✅ |
+| Server starts locally with one documented command and connects to Supabase | `python run.py`; startup logs connection | ✅ |
+| `.env` gitignored, `.env.example` committed, no keys in history | Root and folder `.gitignore`; clean-clone scan | ✅ |
+| Signup/login talk to Supabase; login returns access token | `201`/`200` live calls above | ✅ |
+| Profile extracts and verifies bearer token via Supabase | `get_current_user` → `verify_token` → `get_user(token)` | ✅ |
+| `201/200/204/400/401` with JSON errors | Live transcript and 13 passing tests | ✅ |
+| Reusable dependency applied to more than one protected route | `profile`, `dashboard`, `logout` | ✅ |
+| Swagger `/docs` lock icon and end-to-end Bearer auth | OpenAPI `HTTPBearer`; both screenshots | ✅ |
+| Public repo with ≥6 commits and comprehensive README | This README plus commit trail | ✅ |
+
+Optional PDF extras: the **real logout test** is documented above (reused token → `401`). The 403 case, refresh-token endpoint, login rate-limit, and Stage 7 AI rematch were not attempted and are not claimed.
 
 ## Commit trail
 
-`BE-03 Stage 0: setup server and supabase client` → `Stage 1: signup and login routes working` → `Stage 2: public route and unverified protected route` → `Stage 3: profile route token verification` → `Stage 4: auth middleware and logout endpoint` → `Stage 5: Swagger UI documentation with bearer auth` → `Stage 6: publish to GitHub and write README` → `BE-03 Live proof: surface Supabase auth errors` → `BE-03 Live proof: record Supabase auth round trip`.
+`BE-03 Stage 0: setup server and supabase client` → `Stage 1: signup and login routes working` → `Stage 2: public route and unverified protected route` → `Stage 3: profile route token verification` → `Stage 4: auth middleware and logout endpoint` → `Stage 5: Swagger UI documentation with bearer auth` → `Stage 6: publish to GitHub and write README` → `BE-03 Live proof: surface Supabase auth errors` → `BE-03 Live proof: record Supabase auth round trip` → `BE-03 Docs: record clean-clone verification` → `BE-03 PDF audit: verify W4 checklist and Swagger flow`.
 
 The optional Stage 7 AI rematch was not attempted.
