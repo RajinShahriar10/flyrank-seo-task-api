@@ -1,22 +1,21 @@
 """Entry point for the polite Books to Scrape pipeline."""
 
-from discovery import discover, unique_book_urls
+from discovery import discover
+from extract import extract_all, show_one
 from fetcher import FetchError
 
 
 def main() -> None:
-    """Stage 2: discover 60 unique book URLs from three catalogue pages."""
+    """Stage 3: extract the eight raw fields from all 60 detail pages."""
     try:
         pages = discover(max_pages=3)
+        records = extract_all(pages)
     except FetchError as exc:
         print(f"FETCH ERROR: {exc}")
         raise SystemExit(1) from exc
 
-    discovered = sum(len(page.book_urls) for page in pages)
-    unique_urls = unique_book_urls(pages)
-    print(f"catalogue_pages={len(pages)}")
-    print(f"discovered={discovered}")
-    print(f"unique_urls={len(unique_urls)}")
+    print(show_one(records[0]))
+    print(f"detail_pages={len(records)}")
 
 
 if __name__ == "__main__":

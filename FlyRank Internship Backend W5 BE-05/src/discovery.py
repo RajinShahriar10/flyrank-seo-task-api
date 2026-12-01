@@ -35,7 +35,7 @@ def discover(max_pages: int = 3) -> list[CataloguePage]:
 
     while page_url and len(pages) < max_pages:
         current_url = page_url
-        html, _ = fetch(current_url)
+        html = fetch(current_url).html
         book_urls, next_url = parse_catalogue_page(html, current_url)
         pages.append(CataloguePage(url=current_url, book_urls=tuple(book_urls)))
         page_url = next_url

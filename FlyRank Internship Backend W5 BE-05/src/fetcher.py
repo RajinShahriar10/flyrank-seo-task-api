@@ -7,8 +7,11 @@ leave the machine, so development reruns cost the site nothing.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -31,6 +34,21 @@ class FetchError(RuntimeError):
     """Raised when a page cannot be fetched politely and successfully."""
 
 
+@dataclass(frozen=True)
+class FetchResult:
+    """HTML plus the provenance needed for a trustworthy raw record."""
+
+    html: str
+    from_cache: bool
+    fetched_at: str
+    url: str
+    byte_count: int
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
 def cache_name(url: str) -> str:
     """Map a URL to a deterministic cache filename."""
     path = urlparse(url).path
@@ -39,7 +57,11 @@ def cache_name(url: str) -> str:
         return f"catalogue-page-{match.group(1)}.html"
     segments = [segment for segment in path.split("/") if segment]
     if len(segments) >= 2 and segments[-1] == "index.html":
-        return f"book-{segments[-2]}.html"
+        slug = segments[-2]
+        if len(slug) > 80:
+            digest = hashlib.sha1(url.encode("utf-8")).hexdigest()[:10]
+            slug = f"{slug[:69]}-{digest}"
+        return f"book-{slug}.html"
     raise FetchError(f"Cannot derive a cache name for {url}")
 
 
@@ -53,15 +75,23 @@ def _wait_turn() -> None:
     _last_request_at = time.monotonic()
 
 
-def fetch(url: str) -> tuple[str, bool]:
-    """Return (html, from_cache) for a 200 response, using the cache first."""
+def fetch(url: str) -> FetchResult:
+    """Return HTML plus provenance for a 200 response, using the cache first."""
     CACHE_DIR.mkdir(exist_ok=True)
     target = CACHE_DIR / cache_name(url)
+    stamp = target.with_suffix(target.suffix + ".fetched_at")
 
     if target.exists():
         html = target.read_text(encoding="utf-8")
-        print(f"CACHE HIT {target.name} bytes={len(html.encode('utf-8'))}")
-        return html, True
+        if stamp.exists():
+            fetched_at = stamp.read_text(encoding="utf-8").strip()
+        else:
+            # Pages cached in Stage 1 predate the sidecar; file mtime is honest.
+            mtime = datetime.fromtimestamp(target.stat().st_mtime, timezone.utc)
+            fetched_at = mtime.isoformat(timespec="seconds").replace("+00:00", "Z")
+        byte_count = len(html.encode("utf-8"))
+        print(f"CACHE HIT {target.name} bytes={byte_count}")
+        return FetchResult(html, True, fetched_at, url, byte_count)
 
     _wait_turn()
     try:
@@ -77,6 +107,8 @@ def fetch(url: str) -> tuple[str, bool]:
         raise FetchError(f"status {response.status_code} for {url}")
 
     html = response.text
+    fetched_at = _utc_now()
     target.write_text(html, encoding="utf-8")
+    stamp.write_text(fetched_at, encoding="utf-8")
     print(f"FETCH {url} -> {target.name} bytes={len(response.content)}")
-    return html, False
+    return FetchResult(html, False, fetched_at, url, len(response.content))
