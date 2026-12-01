@@ -1,0 +1,7 @@
+[
+  {
+    "product_url": "https://books.toscrape.com/catalogue/this-book-does-not-exist/index.html",
+    "source_page": "https://books.toscrape.com/catalogue/page-1.html",
+    "reason": "status 404 for https://books.toscrape.com/catalogue/this-book-does-not-exist/index.html"
+  }
+]

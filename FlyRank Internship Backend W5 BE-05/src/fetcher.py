@@ -10,7 +10,7 @@ from __future__ import annotations
 import hashlib
 import re
 import time
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
@@ -26,8 +26,30 @@ CATALOGUE_URL = f"{BASE_URL}/catalogue/page-{{page}}.html"
 USER_AGENT = "FlyRankInternship-A9/1.0 (+https://github.com/RajinShahriar10/flyrank-seo-task-api)"
 TIMEOUT_SECONDS = 5
 REQUEST_DELAY_SECONDS = 0.6
+RETRYABLE_STATUSES = {500, 502, 503, 504}
+RETRY_WAIT_SECONDS = 1.0
 
 _last_request_at: float | None = None
+
+
+@dataclass
+class FetchStats:
+    fetches: int = 0
+    cache_hits: int = 0
+    retries: int = 0
+
+
+_stats = FetchStats()
+
+
+def reset_stats() -> None:
+    """Start a new run with zeroed network counters."""
+    global _stats
+    _stats = FetchStats()
+
+
+def stats_snapshot() -> dict[str, int]:
+    return asdict(_stats)
 
 
 class FetchError(RuntimeError):
@@ -90,25 +112,45 @@ def fetch(url: str) -> FetchResult:
             mtime = datetime.fromtimestamp(target.stat().st_mtime, timezone.utc)
             fetched_at = mtime.isoformat(timespec="seconds").replace("+00:00", "Z")
         byte_count = len(html.encode("utf-8"))
+        _stats.cache_hits += 1
         print(f"CACHE HIT {target.name} bytes={byte_count}")
         return FetchResult(html, True, fetched_at, url, byte_count)
 
-    _wait_turn()
-    try:
-        response = requests.get(
-            url,
-            headers={"User-Agent": USER_AGENT},
-            timeout=TIMEOUT_SECONDS,
-        )
-    except requests.RequestException as exc:
-        raise FetchError(f"request failed for {url}: {exc}") from exc
+    attempt = 0
+    while True:
+        _wait_turn()
+        try:
+            response = requests.get(
+                url,
+                headers={"User-Agent": USER_AGENT},
+                timeout=TIMEOUT_SECONDS,
+            )
+        except requests.Timeout as exc:
+            if attempt == 0:
+                attempt += 1
+                _stats.retries += 1
+                time.sleep(RETRY_WAIT_SECONDS)
+                continue
+            raise FetchError(f"timeout after retry for {url}: {exc}") from exc
+        except requests.RequestException as exc:
+            # Connection/DNS errors are not the timeout-or-5xx retry case.
+            raise FetchError(f"request failed for {url}: {exc}") from exc
 
-    if response.status_code != 200:
-        raise FetchError(f"status {response.status_code} for {url}")
+        if response.status_code in RETRYABLE_STATUSES and attempt == 0:
+            attempt += 1
+            _stats.retries += 1
+            time.sleep(RETRY_WAIT_SECONDS)
+            continue
 
-    html = response.text
-    fetched_at = _utc_now()
-    target.write_text(html, encoding="utf-8")
-    stamp.write_text(fetched_at, encoding="utf-8")
-    print(f"FETCH {url} -> {target.name} bytes={len(response.content)}")
-    return FetchResult(html, False, fetched_at, url, len(response.content))
+        if response.status_code != 200:
+            # Never retry 404/403: asking again will not create the page and
+            # repeated denials make a polite robot a pest.
+            raise FetchError(f"status {response.status_code} for {url}")
+
+        html = response.text
+        fetched_at = _utc_now()
+        target.write_text(html, encoding="utf-8")
+        stamp.write_text(fetched_at, encoding="utf-8")
+        _stats.fetches += 1
+        print(f"FETCH {url} -> {target.name} bytes={len(response.content)}")
+        return FetchResult(html, False, fetched_at, url, len(response.content))

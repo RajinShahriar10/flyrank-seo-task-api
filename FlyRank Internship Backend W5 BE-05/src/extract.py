@@ -8,11 +8,17 @@ from dataclasses import asdict, dataclass
 from bs4 import BeautifulSoup
 
 from discovery import CataloguePage, unique_book_urls
-from fetcher import fetch
+from fetcher import FetchError, fetch
 
 
 class ExtractionError(ValueError):
     """Raised when a detail page cannot supply a required field."""
+
+
+@dataclass(frozen=True)
+class ExtractionOutcome:
+    records: list[RawBook]
+    failures: list[dict[str, str]]
 
 
 @dataclass(frozen=True)
@@ -71,20 +77,30 @@ def extract_raw_record(
     )
 
 
-def extract_all(pages: list[CataloguePage]) -> list[RawBook]:
-    """Fetch and extract every unique book URL discovered on the pages."""
+def extract_all(pages: list[CataloguePage]) -> ExtractionOutcome:
+    """Fetch and extract each book separately; one bad page cannot kill the run."""
     source_by_url = {
         url: page.url for page in pages for url in page.book_urls
     }
     records: list[RawBook] = []
+    failures: list[dict[str, str]] = []
     for url in unique_book_urls(pages):
-        result = fetch(url)
-        records.append(
-            extract_raw_record(
-                result.html, result.url, source_by_url[url], result.fetched_at
+        try:
+            result = fetch(url)
+            records.append(
+                extract_raw_record(
+                    result.html, result.url, source_by_url[url], result.fetched_at
+                )
             )
-        )
-    return records
+        except (FetchError, ExtractionError) as exc:
+            failures.append(
+                {
+                    "product_url": url,
+                    "source_page": source_by_url.get(url, ""),
+                    "reason": str(exc),
+                }
+            )
+    return ExtractionOutcome(records, failures)
 
 
 def show_one(record: RawBook) -> str:

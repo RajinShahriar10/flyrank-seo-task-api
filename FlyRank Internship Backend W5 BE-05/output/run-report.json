@@ -1,0 +1,19 @@
+{
+  "started_at": "2026-12-01T02:03:03Z",
+  "finished_at": "2026-12-01T02:03:03Z",
+  "duration_seconds": 0.534,
+  "catalogue_pages": 3,
+  "book_urls": 60,
+  "pages_fetched": 0,
+  "cache_hits": 63,
+  "retries": 0,
+  "valid_records": 60,
+  "invalid_records": 0,
+  "failed_pages": 0,
+  "demo_broken_url_injected": false,
+  "outputs": [
+    "books.json",
+    "errors.json",
+    "run-report.json"
+  ]
+}

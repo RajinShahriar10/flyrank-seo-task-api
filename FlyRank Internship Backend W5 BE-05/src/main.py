@@ -3,15 +3,22 @@
 from __future__ import annotations
 
 import json
+import os
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
-from discovery import discover
+from discovery import discover, inject_demo_broken_url, unique_book_urls
 from extract import extract_all
-from fetcher import FetchError
+from fetcher import FetchError, reset_stats, stats_snapshot
 from normalize import NormalizationError, normalize
 
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT_DIR = ROOT / "output"
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
 
 
 def write_json(name: str, value: object) -> Path:
@@ -26,19 +33,27 @@ def write_json(name: str, value: object) -> Path:
 
 
 def main() -> None:
-    """Stage 4: normalize, validate, deduplicate and store the records."""
+    """Stage 5: survive a broken page and report what actually happened."""
+    started_at = utc_now()
+    started_clock = time.perf_counter()
+    reset_stats()
+    demo_broken = os.getenv("BE05_DEMO_BROKEN_URL") == "1"
+
     try:
         pages = discover(max_pages=3)
-        raw_records = extract_all(pages)
     except FetchError as exc:
-        print(f"FETCH ERROR: {exc}")
+        print(f"CATALOGUE FETCH ERROR: {exc}")
         raise SystemExit(1) from exc
 
-    valid: list[dict] = []
-    errors: list[dict] = []
-    seen: set[str] = set()
+    if demo_broken:
+        pages = inject_demo_broken_url(pages)
 
-    for raw in raw_records:
+    outcome = extract_all(pages)
+
+    valid: list[dict] = []
+    errors: list[dict] = list(outcome.failures)
+    seen: set[str] = set()
+    for raw in outcome.records:
         if raw.product_url in seen:
             continue
         seen.add(raw.product_url)
@@ -49,12 +64,28 @@ def main() -> None:
 
     books_path = write_json("books.json", valid)
     errors_path = write_json("errors.json", errors)
+    duration = round(time.perf_counter() - started_clock, 3)
+    network = stats_snapshot()
+    report = {
+        "started_at": started_at,
+        "finished_at": utc_now(),
+        "duration_seconds": duration,
+        "catalogue_pages": len(pages),
+        "book_urls": len(unique_book_urls(pages)),
+        "pages_fetched": network["fetches"],
+        "cache_hits": network["cache_hits"],
+        "retries": network["retries"],
+        "valid_records": len(valid),
+        "invalid_records": len(errors) - len(outcome.failures),
+        "failed_pages": len(outcome.failures),
+        "demo_broken_url_injected": demo_broken,
+        "outputs": [books_path.name, errors_path.name, "run-report.json"],
+    }
+    report_path = write_json("run-report.json", report)
 
-    sample = valid[0] if valid else {}
-    print(f"books.json={len(valid)} records at {books_path.name}")
-    print(f"errors.json={len(errors)} records at {errors_path.name}")
-    print(f"sample_price_gbp={sample.get('price_gbp')!r}")
-    print(f"sample_product_url={sample.get('product_url')!r}")
+    print(f"books.json={len(valid)} records")
+    print(f"errors.json={len(errors)} records")
+    print(f"run-report.json={report_path.name} failed_pages={report['failed_pages']}")
 
 
 if __name__ == "__main__":

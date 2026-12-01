@@ -10,6 +10,9 @@ from bs4 import BeautifulSoup
 from fetcher import CATALOGUE_URL, fetch
 
 
+DEMO_BROKEN_URL = "https://books.toscrape.com/catalogue/this-book-does-not-exist/index.html"
+
+
 @dataclass(frozen=True)
 class CataloguePage:
     url: str
@@ -45,3 +48,17 @@ def discover(max_pages: int = 3) -> list[CataloguePage]:
 def unique_book_urls(pages: list[CataloguePage]) -> list[str]:
     """Preserve discovery order while removing duplicate book URLs."""
     return list(dict.fromkeys(url for page in pages for url in page.book_urls))
+
+
+def inject_demo_broken_url(pages: list[CataloguePage]) -> list[CataloguePage]:
+    """Add one deliberately fake URL for the Stage 5 failure drill."""
+    if not pages:
+        return pages
+    first = pages[0]
+    return [
+        CataloguePage(
+            url=first.url,
+            book_urls=(*first.book_urls, DEMO_BROKEN_URL),
+        ),
+        *pages[1:],
+    ]
