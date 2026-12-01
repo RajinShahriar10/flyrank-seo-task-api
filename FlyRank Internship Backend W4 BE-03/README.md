@@ -236,6 +236,7 @@ HTTP/1.1 401 Unauthorized
 | Swagger UI at `/docs` with working Bearer Authorization | ✅ |
 | Public GitHub repo, ≥6 clean commits, comprehensive README | ✅ |
 | Live Supabase `curl -i` transcript pasted above | ✅ `201/200/401/204/400` recorded on 1 Dec 2026 |
+| Fresh clone starts with copied `.env.example` and no committed secrets | ✅ `/health` `200`, `/docs` `200`, `HTTPBearer` in OpenAPI, no `.env` tracked |
 
 ## Commit trail
 
