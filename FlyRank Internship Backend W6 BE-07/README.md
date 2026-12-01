@@ -17,3 +17,31 @@ python -m src.llm.hello
 The last command printed a response containing `ready`. `.env` is gitignored; `.env.example` is committed with no real secret.
 
 The job card is in `JOB-CARD.md`. It passes the three PDF rules: closed output (four fields, closed lists), one decision (one record in, one judgement out), and a human could grade the category from the title and description.
+
+## Stage 1 — contract before model
+
+The route is `POST /enrich`. Input is checked by Pydantic **before** any model call; a bad field returns `400 {"error":"invalid <field>: ..."}`. The output model has enums for `category` and `quality_flags`, a bounded `confidence`, and a one-line summary.
+
+With `LLM_STUB=1`, no network call happens and the endpoint returns a schema-valid object:
+
+```cmd
+set LLM_STUB=1 && python -m uvicorn src.main:app --reload --port 8010
+```
+
+Valid request:
+
+```cmd
+curl -i -X POST http://127.0.0.1:8010/enrich -H "Content-Type: application/json" -d "{\"title\":\"Sapiens: A Brief History of Humankind\",\"description\":\"A sweeping history of how Homo sapiens came to dominate the planet.\",\"price_gbp\":14.99,\"rating_text\":\"Five\"}"
+HTTP/1.1 200 OK
+{"category":"other","one_line_summary":"Stubbed classification for offline checks.","quality_flags":["vague_description"],"confidence":0.0}
+```
+
+Deliberately broken request (missing `title`):
+
+```cmd
+curl -i -X POST http://127.0.0.1:8010/enrich -H "Content-Type: application/json" -d "{\"description\":\"No title here.\",\"price_gbp\":9.99}"
+HTTP/1.1 400 Bad Request
+{"error":"invalid title: Field required"}
+```
+
+`python -m pytest -q` → **5 passed** at this stage. Every rejected request is a model call we did not spend.

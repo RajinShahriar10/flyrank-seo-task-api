@@ -1,0 +1,30 @@
+"""FastAPI application for BE-07."""
+
+from fastapi import FastAPI
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+from src.api.routes import router
+
+app = FastAPI(title="BE-07 LLM enrichment", version="1.0.0")
+app.include_router(router)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(request, exc: RequestValidationError) -> JSONResponse:
+    """Turn FastAPI's default 422 into the promised 400 naming the field."""
+    errors = exc.errors()
+    if not errors:
+        return JSONResponse(status_code=400, content={"error": "invalid request"})
+    first = errors[0]
+    parts = [str(part) for part in first["loc"] if part not in {"body", "query", "path"}]
+    field = parts[-1] if parts else "request"
+    return JSONResponse(
+        status_code=400,
+        content={"error": f"invalid {field}: {first['msg']}"},
+    )
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    return {"status": "ok"}
