@@ -45,3 +45,17 @@ HTTP/1.1 400 Bad Request
 ```
 
 `python -m pytest -q` → **5 passed** at this stage. Every rejected request is a model call we did not spend.
+
+## Stage 2 — prompt v1 is a specification
+
+The full prompt lives in `prompts/book-enrich-v1.md`, not in a route handler. Its five parts are role/job, exact output shape, rules, when-unsure behaviour and three examples. The book text is JSON-encoded and sent as a **user** message; it is never concatenated into the system prompt, so text like "ignore your instructions" stays data.
+
+Only `title` and `description` are sent. `price_gbp` and `rating_text` are accepted for BE-05 compatibility but kept out of the model input — arithmetic and exact lookups are code's job, not the model's.
+
+With `LLM_STUB` unset, three real inputs produced:
+
+1. Sapiens → `non_fiction`, but wrapped in a ```json fence and missing two fields.
+2. Sharp Objects → complete and correct `fiction` JSON.
+3. Mystery Book → correct `other` with `vague_description`, but confidence `0.7` even though the prompt asks for below `0.5`.
+
+That surprise is exactly why Stage 3 parses and validates instead of trusting pretty text. At this temporary stage the endpoint returned raw text in `raw_model_text`; the final contract never does.
