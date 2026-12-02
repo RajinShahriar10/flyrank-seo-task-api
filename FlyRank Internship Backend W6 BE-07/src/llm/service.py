@@ -76,7 +76,12 @@ def enrich(payload: BookInput, settings: Settings | None = None, client=None) ->
     settings = settings or load_settings()
     client = client or make_client(settings)
     system = load_system_prompt()
-    first: Completion = client.complete(system, build_user_message(payload))
+    first: Completion = client.complete(
+        system,
+        build_user_message(payload),
+        prompt_version=PROMPT_VERSION,
+        repair=False,
+    )
 
     try:
         return EnrichmentOutcome(parse_and_validate(first.text), repairs=0)
@@ -84,7 +89,10 @@ def enrich(payload: BookInput, settings: Settings | None = None, client=None) ->
         first_error = str(exc)
 
     second: Completion = client.complete(
-        system, build_repair_message(payload, first.text, first_error)
+        system,
+        build_repair_message(payload, first.text, first_error),
+        prompt_version=PROMPT_VERSION,
+        repair=True,
     )
     try:
         return EnrichmentOutcome(parse_and_validate(second.text), repairs=1)

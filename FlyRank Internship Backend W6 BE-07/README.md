@@ -84,3 +84,18 @@ The prompt was restored immediately, and a normal request afterwards returned va
 `python -m pytest -q` → **10 passed** at this stage, including code-fence stripping, invalid-enum repair, quarantine on second failure, prompt-injection placement (attack text only in the user message) and a route-level assertion that `raw_model_text` never appears.
 
 Commit sequence so far: Stage 0, 1, 2, 3.
+
+## Stage 4 — fit to run in production
+
+- **Timeout:** the OpenAI client and each `create()` call use `LLM_TIMEOUT_SECONDS=30` (never the SDK's 10-minute default). A real run with `LLM_TIMEOUT_SECONDS=0.001` returned `504 {"error":"model call timed out after 0.001s"}` after three attempts (initial + 2 retries); the three `LLM_CALL` lines show `LLMTimeoutError` and no crash.
+- **Retry policy:** I chose my own retry loop and set `max_retries=0` on the SDK explicitly — no silent double retries. Timeouts, 429 and 5xx retry at most twice with 1s/2s backoff plus 0–0.25s jitter. `Retry-After` is obeyed in both numeric and HTTP-date form. 400/401/403 raise immediately. Worst case per request is two logical calls (initial validation + one repair) × three attempts = **six provider calls**, then a clean error.
+- **Cost log:** one structured JSON line per provider call goes to stdout with prompt version, model, input/output tokens, duration, repair flag, attempt and outcome. A real call logged:
+  ```json
+  {"timestamp":"2026-12-01T08:00:16Z","prompt_version":"book-enrich-v1","model":"gemma3:1b","input_tokens":550,"output_tokens":38,"duration_ms":6173,"repair":false,"attempt":1,"outcome":"ok"}
+  ```
+  Ollama is local, so API cost is **$0**. At 10,000/day that is 5.5M input + 380k output tokens/day and about 17 hours of sequential model time — hardware and concurrency are the real cost. For a paid provider the arithmetic is `10,000 × (0.550 × input_price_per_1k + 0.038 × output_price_per_1k)`.
+- **Kill switch:** `LLM_ENABLED=false` returns the deterministic fallback immediately. A real call returned `200` with `"AI classification is disabled; nothing was sent to the model."` and printed **zero** `LLM_CALL` lines.
+
+**401 honesty note:** Ollama ignores `LLM_API_KEY`, so a real request with `LLM_API_KEY=definitely-wrong-key` still returned 200 after one logged call. To prove the non-retry rule anyway, `test_sdk_401_is_mapped_to_no_retry_error` injects a real OpenAI SDK `APIStatusError` with status 401; the client maps it to `LLMBadRequestError`, makes exactly one call and sleeps zero times. No real credential was needed.
+
+`python -m pytest -q` → **24 passed** at this stage.

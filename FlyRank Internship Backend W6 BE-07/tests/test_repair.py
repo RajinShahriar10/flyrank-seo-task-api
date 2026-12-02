@@ -38,9 +38,11 @@ class FakeClient:
     def __init__(self, *texts: str) -> None:
         self.texts = list(texts)
         self.calls: list[tuple[str, str]] = []
+        self.kwargs: list[dict] = []
 
-    def complete(self, system: str, user: str) -> Completion:
+    def complete(self, system: str, user: str, **kwargs) -> Completion:
         self.calls.append((system, user))
+        self.kwargs.append(kwargs)
         return Completion(text=self.texts.pop(0), prompt_tokens=8, completion_tokens=4, duration_ms=1)
 
 
@@ -58,6 +60,14 @@ def test_invalid_category_gets_exactly_one_repair_then_success() -> None:
     assert outcome.result.category is BookCategory.NON_FICTION
     assert len(fake.calls) == 2
     assert "validation_error" in fake.calls[1][1]
+
+
+def test_repair_flag_is_passed_to_cost_log_context() -> None:
+    fake = FakeClient(BAD_CATEGORY_JSON, VALID_JSON)
+    service.enrich(BookInput(**PAYLOAD), client=fake)
+    assert fake.kwargs[0]["repair"] is False
+    assert fake.kwargs[1]["repair"] is True
+    assert fake.kwargs[0]["prompt_version"] == "book-enrich-v1"
 
 
 def test_second_failure_quarantines_and_raises_clean_error(tmp_path, monkeypatch) -> None:
@@ -92,6 +102,9 @@ def test_route_returns_only_the_schema_never_raw_model_text(monkeypatch) -> None
     response = TestClient(app).post("/enrich", json=PAYLOAD)
     assert response.status_code == 200
     assert set(response.json()) == {
-        "category", "one_line_summary", "quality_flags", "confidence"
+        "category",
+        "one_line_summary",
+        "quality_flags",
+        "confidence",
     }
     assert "raw_model_text" not in response.text

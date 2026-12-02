@@ -15,7 +15,7 @@ STUB_RESULT = EnrichmentResult(
     confidence=0.0,
 )
 
-# Deterministic kill-switch fallback; wired properly in Stage 4.
+# Kill switch: an operator can turn the feature off without a deploy.
 DISABLED_RESULT = EnrichmentResult(
     category=BookCategory.OTHER,
     one_line_summary="AI classification is disabled; nothing was sent to the model.",
@@ -27,8 +27,8 @@ DISABLED_RESULT = EnrichmentResult(
 @router.post("/enrich", response_model=EnrichmentResult)
 def enrich(payload: BookInput) -> EnrichmentResult:
     settings = load_settings()
-    if settings.stub:
-        return STUB_RESULT
     if not settings.enabled:
         return DISABLED_RESULT
+    if settings.stub:
+        return STUB_RESULT
     return run_enrichment(payload, settings=settings).result
