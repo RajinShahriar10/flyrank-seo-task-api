@@ -27,4 +27,24 @@ HTTP/1.1 200 OK
 {"status":"ok"}
 ```
 
-`python -m pytest -q` → 1 passed.
+`python -m pytest -q` → 5 passed.
+
+## Stage 2 — 202 now, report later
+
+`POST /reports` only writes a pending row and sends `report/requested`. The
+`make-report` function sleeps, calls the local `qwen2.5:3b` model, and saves the
+result. `GET /reports/{id}` reports `pending` first, then `done` with the result.
+
+Real run on 2026-12-02:
+
+```text
+POST /reports 202 in 3 ms
+{"id":"edbd918976cb460486f2aba852497989","status":"pending"}
+
+GET /reports/edbd...  → status: pending
+GET /reports/edbd...  → status: done
+result.title = "Cats"
+result.model = "qwen2.5:3b"
+```
+
+The request is milliseconds even though the model call takes about 20 seconds.
