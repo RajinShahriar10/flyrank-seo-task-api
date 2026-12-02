@@ -8,8 +8,9 @@ from datetime import timedelta
 import inngest
 
 from src.ai import generate_report
+from src.alerts import send_alert
 from src.inngest_client import inngest_client
-from src.store import get_report, mark_done
+from src.store import get_report, mark_done, mark_failed
 
 
 @inngest_client.create_function(
@@ -33,14 +34,45 @@ async def build_report(report_id: str, topic: str) -> dict:
     if report is not None and report["status"] == "done":
         return report
 
+    if topic == "fail":
+        raise RuntimeError("The report oven is broken!")
+
     result = await asyncio.to_thread(generate_report, topic)
     updated = mark_done(report_id, result)
     return updated or {}
 
 
+async def alert_on_failure(ctx: inngest.Context) -> None:
+    """on_failure runs after the final retry; write one durable alert line.
+
+    The system failure event wraps the original event, so read through
+    data["event"]["data"] first and fall back to a flat event for tests.
+    """
+    data = dict(ctx.event.data)
+    original = data.get("event")
+    original_data = original.get("data", {}) if isinstance(original, dict) else {}
+    if not isinstance(original_data, dict):
+        original_data = {}
+
+    report_id = str(original_data.get("id") or data.get("id") or "unknown")
+    topic = str(original_data.get("topic") or data.get("topic") or "unknown")
+    error = data.get("error")
+    reason = error.get("message") if isinstance(error, dict) else None
+    reason = reason or "report job failed after 3 attempts"
+
+    mark_failed(report_id, reason)
+    send_alert(
+        report_id,
+        topic,
+        f"make-report failed for report {report_id} (topic={topic}): {reason}",
+    )
+
+
 @inngest_client.create_function(
     fn_id="make-report",
     trigger=inngest.TriggerEvent(event="report/requested"),
+    retries=2,
+    on_failure=alert_on_failure,
 )
 async def make_report(ctx: inngest.Context) -> dict:
     data = ctx.event.data

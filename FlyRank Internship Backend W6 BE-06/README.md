@@ -27,7 +27,7 @@ HTTP/1.1 200 OK
 {"status":"ok"}
 ```
 
-`python -m pytest -q` → 5 passed.
+`python -m pytest -q` → 8 passed.
 
 ## Stage 2 — 202 now, report later
 
@@ -48,3 +48,20 @@ result.model = "qwen2.5:3b"
 ```
 
 The request is milliseconds even though the model call takes about 20 seconds.
+
+## Stage 3 — retries and the two kinds of failure
+
+`make-report` has `retries=2`, so a failing job gets three attempts with
+backoff. The `fail` topic raises `RuntimeError("The report oven is broken!")`
+inside `build-report`; the run ends `Failed` and the failure handler marks the
+report failed and writes `logs/alerts.jsonl`. `GET /alerts` shows the alert.
+
+```text
+POST {"topic":""} → 400 {"detail":"topic is required"} (no job, no event)
+POST {"topic":"fail"} → 202 pending
+after 3 attempts → {"status":"failed","error":"The report oven is broken!"}
+GET /alerts → alert with the report id, topic and error
+```
+
+A temporary failure (network, model timeout) deserves a retry; bad input
+(missing topic) is rejected at the door with `400` before any job exists.

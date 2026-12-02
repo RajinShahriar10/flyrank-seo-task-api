@@ -1,10 +1,11 @@
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 
 from src import store
-from src.functions import build_report
+from src.functions import alert_on_failure, build_report
 from src.main import app
 
 
@@ -78,3 +79,49 @@ def test_build_report_uses_ai_once_even_if_run_twice(monkeypatch):
     assert first["status"] == "done"
     assert second["result"]["title"] == "Cats"
     assert calls == ["cats"]
+
+
+def test_missing_topic_is_400_and_sends_no_event(monkeypatch):
+    sender = FakeSender()
+    monkeypatch.setattr("src.main.inngest_client.send", sender)
+    client = TestClient(app)
+
+    for body in ({}, {"topic": "   "}):
+        response = client.post("/reports", json=body)
+        assert response.status_code == 400
+
+    assert client.post("/reports").status_code == 400
+    assert sender.events == []
+    assert store.list_reports() == []
+
+
+def test_fail_topic_raises_for_the_worker_to_retry(monkeypatch):
+    store.create_report("report-fail", "fail")
+    calls = []
+    monkeypatch.setattr(
+        "src.functions.generate_report",
+        lambda topic: calls.append(topic) or {},
+    )
+
+    with pytest.raises(RuntimeError, match="report oven"):
+        asyncio.run(build_report("report-fail", "fail"))
+
+    assert calls == []
+
+
+def test_failure_handler_marks_failed_and_writes_an_alert(monkeypatch, tmp_path):
+    alert_file = tmp_path / "alerts.jsonl"
+    monkeypatch.setattr("src.alerts.ALERT_PATH", alert_file)
+    store.create_report("report-broken", "fail")
+    failure_event = {
+        "event": {"data": {"id": "report-broken", "topic": "fail"}},
+        "error": {"message": "The report oven is broken!"},
+    }
+    ctx = SimpleNamespace(event=SimpleNamespace(data=failure_event))
+
+    asyncio.run(alert_on_failure(ctx))
+
+    report = store.get_report("report-broken")
+    assert report["status"] == "failed"
+    assert "report oven" in report["error"]
+    assert '"report_id": "report-broken"' in alert_file.read_text(encoding="utf-8")
