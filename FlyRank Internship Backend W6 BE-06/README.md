@@ -27,7 +27,7 @@ HTTP/1.1 200 OK
 {"status":"ok"}
 ```
 
-`python -m pytest -q` → 8 passed.
+`python -m pytest -q` → 9 passed.
 
 ## Stage 2 — 202 now, report later
 
@@ -65,3 +65,16 @@ GET /alerts → alert with the report id, topic and error
 
 A temporary failure (network, model timeout) deserves a retry; bad input
 (missing topic) is rejected at the door with `400` before any job exists.
+
+## Stage 4 — the clock knocks
+
+`heartbeat` uses `inngest.TriggerCron(cron="* * * * *")` and logs one line per
+run. Two real runs, one minute apart, each logged:
+
+```text
+heartbeat pending=0 done=0 failed=0
+heartbeat pending=0 done=0 failed=0
+```
+
+- Every day at 08:00 UTC: `0 8 * * *`
+- Every Sunday at 22:00 UTC: `0 22 * * 0`

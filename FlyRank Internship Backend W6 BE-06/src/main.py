@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from src.alerts import read_alerts, send_alert
-from src.functions import make_report, say_hello
+from src.functions import heartbeat, make_report, say_hello
 from src.inngest_client import inngest_client
 from src.store import create_report, get_report, mark_failed
 
@@ -78,4 +78,4 @@ def alerts() -> dict[str, list[dict]]:
 
 
 # Inngest calls this path to discover and execute functions.
-inngest.fast_api.serve(app, inngest_client, [say_hello, make_report])
+inngest.fast_api.serve(app, inngest_client, [say_hello, make_report, heartbeat])

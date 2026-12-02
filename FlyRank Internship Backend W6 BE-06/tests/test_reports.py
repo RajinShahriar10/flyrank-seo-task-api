@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src import store
-from src.functions import alert_on_failure, build_report
+from src.functions import alert_on_failure, build_report, heartbeat
 from src.main import app
 
 
@@ -125,3 +125,16 @@ def test_failure_handler_marks_failed_and_writes_an_alert(monkeypatch, tmp_path)
     assert report["status"] == "failed"
     assert "report oven" in report["error"]
     assert '"report_id": "report-broken"' in alert_file.read_text(encoding="utf-8")
+
+
+def test_heartbeat_logs_pending_done_failed_counts():
+    store.create_report("pending-1", "cats")
+    store.create_report("done-1", "dogs")
+    store.mark_done("done-1", {"title": "Dogs"})
+    lines = []
+    ctx = SimpleNamespace(logger=SimpleNamespace(info=lambda *args: lines.append(args)))
+
+    result = asyncio.run(heartbeat._handler(ctx))
+
+    assert result == {"pending": 1, "done": 1, "failed": 0}
+    assert lines == [("heartbeat pending=%d done=%d failed=%d", 1, 1, 0)]

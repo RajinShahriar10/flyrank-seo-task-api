@@ -10,7 +10,7 @@ import inngest
 from src.ai import generate_report
 from src.alerts import send_alert
 from src.inngest_client import inngest_client
-from src.store import get_report, mark_done, mark_failed
+from src.store import get_report, mark_done, mark_failed, summary
 
 
 @inngest_client.create_function(
@@ -81,3 +81,19 @@ async def make_report(ctx: inngest.Context) -> dict:
 
     await ctx.step.sleep("do-the-slow-work", timedelta(seconds=8))
     return await ctx.step.run("build-report", build_report, report_id, topic)
+
+
+@inngest_client.create_function(
+    fn_id="heartbeat",
+    trigger=inngest.TriggerCron(cron="* * * * *"),
+)
+async def heartbeat(ctx: inngest.Context) -> dict[str, int]:
+    """No endpoint, no event: the clock is the only trigger."""
+    counts = summary()
+    ctx.logger.info(
+        "heartbeat pending=%d done=%d failed=%d",
+        counts["pending"],
+        counts["done"],
+        counts["failed"],
+    )
+    return counts
