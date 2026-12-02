@@ -32,7 +32,7 @@ def load_settings() -> Settings:
     return Settings(
         base_url=os.getenv("LLM_BASE_URL", "http://localhost:11434/v1/"),
         api_key=os.getenv("LLM_API_KEY", "ollama"),
-        model=os.getenv("LLM_MODEL", "gemma3:1b"),
+        model=os.getenv("LLM_MODEL", "qwen2.5:3b"),
         stub=_flag("LLM_STUB", False),
         enabled=_flag("LLM_ENABLED", True),
         timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "30")),

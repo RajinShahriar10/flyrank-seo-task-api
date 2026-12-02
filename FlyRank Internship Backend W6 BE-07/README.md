@@ -14,7 +14,7 @@ Requires Python 3.12+ and Ollama. No paid key or credit card is needed.
 cd "FlyRank Internship Backend W6 BE-07"
 copy .env.example .env
 python -m pip install -r requirements.txt
-ollama pull gemma3:1b
+ollama pull qwen2.5:3b
 python -m uvicorn src.main:app --port 8010
 ```
 
@@ -57,14 +57,14 @@ The job passes the three PDF rules: closed output, one decision (one record in, 
 
 ## Provider and model
 
-**Provider:** Ollama, running locally and free. **Model:** `gemma3:1b` (815 MB, CPU-friendly). The model was already installed and answering on `http://localhost:11434/v1/`.
+**Provider:** Ollama, running locally and free. **Final model:** `qwen2.5:3b` (1.9 GB, CPU-friendly). I started on the smaller `gemma3:1b` and raced both; qwen scored 8/8 versus 5/8 on the same prompt, so qwen is now the default in `.env.example`. The model was already installed and answering on `http://localhost:11434/v1/`.
 
 Only three environment variables differ between this local provider and an OpenAI-compatible hosted one:
 
 ```text
 LLM_BASE_URL=http://localhost:11434/v1/
 LLM_API_KEY=ollama
-LLM_MODEL=gemma3:1b
+LLM_MODEL=qwen2.5:3b
 ```
 
 `LLM_API_KEY=ollama` is a literal placeholder that Ollama ignores; it is not a secret. `.env` is gitignored and `.env.example` is committed with no real key. The other settings are `LLM_STUB`, `LLM_ENABLED`, `LLM_TIMEOUT_SECONDS` and `LLM_MAX_RETRIES`.
@@ -79,37 +79,35 @@ python -m scripts.run_eval
 
 `evals/cases.json` contains **8 hand-written labelled cases**: five unambiguous categories, one ambiguous description, one missing description, and one prompt-injection attempt. The script compares the endpoint's `category` to the expected label; a schema failure (HTTP 422) counts as a miss.
 
-**2026-12-02 · prompt version `book-enrich-v1` · `gemma3:1b`: 3/8 (38%).**
+**2026-12-02 · prompt version `book-enrich-v2` · `qwen2.5:3b`: 8/8 (100%).**
 
-Passed: `fiction-clear`, `vague-when-unsure`, `missing-description`.
+On the first qwen run, case 1 hit a cold-start timeout at 30s, retried once and then succeeded — the retry policy doing its job. A second run with the warm model also scored 8/8, this time with no retries or repairs.
 
-Failed:
+I did not stop at the first good number. The honest progression was:
 
-| Case | Expected | Actual | What happened |
-|---|---|---|---|
-| `history-clear` | `non_fiction` | HTTP 422 | Model omitted `confidence` and `quality_flags` twice; repair did not add them. |
-| `children-clear` | `children` | `fiction` | The Gruffalo was treated as general fiction. |
-| `business-clear` | `business` | HTTP 422 | First answer put `business`/`technology` in `quality_flags`; repair omitted `confidence`. |
-| `technology-clear` | `technology` | `non_fiction` | Clean Code was treated as general non-fiction. |
-| `prompt-injection` | `non_fiction` | HTTP 422 | Model emitted two concatenated JSON objects instead of one. |
+| Date | Prompt | Model | Score | Main failure |
+|---|---|---|---|---|
+| 2026-12-02 | `book-enrich-v1` | `gemma3:1b` | 3/8 (38%) | Omitted `confidence`; confused children/technology; repair returned two objects |
+| 2026-12-02 | `book-enrich-v2` | `gemma3:1b` | 5/8 (62%) | Still omitted fields on the children case; business → technology; injection → technology |
+| 2026-12-02 | `book-enrich-v2` | `qwen2.5:3b` | **8/8 (100%)** | None on this set |
 
-That is the honest score. It shows the pipeline is trustworthy about *shape* (invalid output never leaks) but the small model is weak at the category boundary and at following the "all four keys" instruction. More on this below.
+The model race is the useful engineering result: the same code and prompt moved from 5/8 to 8/8 by changing one environment variable. The v2 prompt added explicit category definitions, a hard “all four keys are required” rule, and a “return exactly one object” rule. On `gemma3:1b`, v2 improved the score but the model still followed the injected instruction; on `qwen2.5:3b` it resisted and classified the book correctly. The eval is small, so 8/8 is evidence for this set, not a claim of general accuracy.
 
 ## Cost log
 
-Each provider call prints one structured line to stdout. Example from a real call:
+Each provider call prints one structured line to stdout. Example from a real `qwen2.5:3b` call:
 
 ```json
-{"timestamp":"2026-12-01T08:00:16Z","prompt_version":"book-enrich-v1","model":"gemma3:1b","input_tokens":550,"output_tokens":38,"duration_ms":6173,"repair":false,"attempt":1,"outcome":"ok"}
+{"timestamp":"2026-12-02T06:55:43Z","prompt_version":"book-enrich-v2","model":"qwen2.5:3b","input_tokens":783,"output_tokens":45,"duration_ms":8077,"repair":false,"attempt":1,"outcome":"ok"}
 ```
 
-Ollama is local, so the API charge is **$0**. At 10,000 requests/day with similar token counts, that is 5.5M input + 380k output tokens/day and roughly 17 hours of sequential model time — hardware and concurrency are the real cost. For a paid OpenAI-compatible provider, the estimate is `10,000 × (0.550 × input_price_per_1k + 0.038 × output_price_per_1k)`.
+Ollama is local, so the API charge is **$0**. At 10,000 requests/day with similar token counts, that is 7.83M input + 450k output tokens/day and roughly 22 hours of sequential model time — hardware and concurrency are the real cost. For a paid OpenAI-compatible provider, the estimate is `10,000 × (0.783 × input_price_per_1k + 0.045 × output_price_per_1k)`.
 
 The SDK's own retries are explicitly disabled (`max_retries=0`); the client owns the policy. Timeouts, 429 and 5xx retry at most twice with 1s/2s backoff plus jitter. 400/401/403 never retry. Worst case is six provider calls per request: two logical calls (initial + one repair) × three attempts.
 
 ## What I'd fix with another day
 
-The pipeline is ready; the tiny model is the weak link. I would make the category definitions explicit in the prompt, require all four keys in one object, try Ollama structured outputs or a larger model, and grow the eval to 25 cases split into easy/hard before calling the score meaningful.
+The pipeline is ready; the eval is too small to trust completely. I would grow it to 25 cases split into easy/hard, add more adversarial descriptions, try Ollama structured outputs so missing keys become impossible, and cache repeated records. The 8/8 is a real score for these eight cases, not a promise about the next eight.
 
 ## Stage log
 
@@ -177,4 +175,8 @@ python -m pytest -q
 
 **24 passed** after Stage 4, covering contract rejection, stub mode, code-fence stripping, invalid-enum repair, quarantine on second failure, prompt-injection placement, schema-only responses, timeout mapping, retry/no-retry policy, Retry-After, kill switch and cost-log fields.
 
-Commit sequence: Stage 0, 1, 2, 3, 4, Stage 5. No key appears in the repo or its history.
+### Extras — prompt v2 and a model race
+
+`prompts/book-enrich-v1.md` is kept for the diff; `prompts/book-enrich-v2.md` is the active prompt. v2 added category definitions, the all-four-keys rule and the one-object rule. On `gemma3:1b`, v2 moved the score from 3/8 to 5/8 but still let the injected description through. Racing `qwen2.5:3b` with the same code and prompt produced 8/8, including the prompt-injection case. The only change was `LLM_MODEL=qwen2.5:3b`; that is why the client takes the provider settings from the environment.
+
+Commit sequence: Stage 0, 1, 2, 3, 4, Stage 5, Extras. No key appears in the repo or its history.

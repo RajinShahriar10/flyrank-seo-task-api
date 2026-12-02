@@ -8,7 +8,7 @@ from pathlib import Path
 from src.config import Settings
 from src.llm.schema import BookInput
 
-PROMPT_VERSION = "book-enrich-v1"
+PROMPT_VERSION = "book-enrich-v2"
 PROMPT_PATH = Path(__file__).resolve().parents[2] / "prompts" / f"{PROMPT_VERSION}.md"
 
 

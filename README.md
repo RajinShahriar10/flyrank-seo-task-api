@@ -8,6 +8,8 @@ BE-03 — **Auth: Login & Protect** (Supabase Auth + FastAPI bearer-protected ro
 
 BE-05 — **The polite scraper** (Books to Scrape → validated JSON with cache, delay and run report) — lives in [`FlyRank Internship Backend W5 BE-05/`](<./FlyRank Internship Backend W5 BE-05/>).
 
+BE-07 — **Put an LLM behind your API** (book record → validated category, summary and confidence via local Ollama) — lives in [`FlyRank Internship Backend W6 BE-07/`](<./FlyRank Internship Backend W6 BE-07/>).
+
 From the repository root:
 
 W3 (SQLite archive):
@@ -41,6 +43,16 @@ BE-05:
 cd "FlyRank Internship Backend W5 BE-05"
 python -m pip install -r requirements.txt
 python src/main.py
+```
+
+BE-07 (needs local Ollama; no paid key):
+
+```cmd
+cd "FlyRank Internship Backend W6 BE-07"
+copy .env.example .env
+python -m pip install -r requirements.txt
+ollama pull qwen2.5:3b
+python -m uvicorn src.main:app --reload --port 8010
 ```
 
 Each folder has its own `README.md` with the full setup, proofs and evidence.

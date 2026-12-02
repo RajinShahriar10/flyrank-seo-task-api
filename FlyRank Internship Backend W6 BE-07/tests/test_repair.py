@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 import src.llm.service as service
 from src.llm.client import Completion
+from src.llm.prompt import PROMPT_VERSION
 from src.llm.schema import BookCategory, BookInput
 from src.main import app
 
@@ -67,7 +68,7 @@ def test_repair_flag_is_passed_to_cost_log_context() -> None:
     service.enrich(BookInput(**PAYLOAD), client=fake)
     assert fake.kwargs[0]["repair"] is False
     assert fake.kwargs[1]["repair"] is True
-    assert fake.kwargs[0]["prompt_version"] == "book-enrich-v1"
+    assert fake.kwargs[0]["prompt_version"] == PROMPT_VERSION
 
 
 def test_second_failure_quarantines_and_raises_clean_error(tmp_path, monkeypatch) -> None:
@@ -78,7 +79,7 @@ def test_second_failure_quarantines_and_raises_clean_error(tmp_path, monkeypatch
     lines = (tmp_path / "quarantine.jsonl").read_text(encoding="utf-8").splitlines()
     assert len(lines) == 1
     record = json.loads(lines[0])
-    assert record["prompt_version"] == "book-enrich-v1"
+    assert record["prompt_version"] == PROMPT_VERSION
     assert len(record["raw_outputs"]) == 2
     assert "banana" in record["error"]
 

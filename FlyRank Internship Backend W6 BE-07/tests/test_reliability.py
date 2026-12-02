@@ -7,6 +7,7 @@ import src.llm.service as service
 from src.config import Settings
 from src.llm.client import Completion, LLMClient, retry_after_seconds
 from src.llm.errors import LLMBadRequestError, LLMRateLimitError, LLMServerError, LLMTimeoutError
+from src.llm.prompt import PROMPT_VERSION
 from src.main import app
 
 PAYLOAD = {
@@ -150,11 +151,11 @@ def test_retries_stop_at_max(monkeypatch) -> None:
 def test_cost_log_has_prompt_model_tokens_duration_and_repair_flag(monkeypatch, capsys) -> None:
     client = LLMClient(make_settings(), sleep=lambda seconds: None)
     monkeypatch.setattr(client, "_raw_complete", lambda system, user: fake_completion())
-    client.complete("system", "user", prompt_version="book-enrich-v1", repair=True)
+    client.complete("system", "user", prompt_version=PROMPT_VERSION, repair=True)
     line = capsys.readouterr().out.strip().splitlines()[-1]
     assert line.startswith("LLM_CALL ")
     record = json.loads(line.split(" ", 1)[1])
-    assert record["prompt_version"] == "book-enrich-v1"
+    assert record["prompt_version"] == PROMPT_VERSION
     assert record["model"] == "gemma3:1b"
     assert record["input_tokens"] == 12
     assert record["output_tokens"] == 5
