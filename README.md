@@ -10,6 +10,8 @@ BE-05 — **The polite scraper** (Books to Scrape → validated JSON with cache,
 
 BE-07 — **Put an LLM behind your API** (book record → validated category, summary and confidence via local Ollama) — lives in [`FlyRank Internship Backend W6 BE-07/`](<./FlyRank Internship Backend W6 BE-07/>).
 
+BE-06 - **Your first background job** (instant `202`, Inngest worker, status polling, retries, alerts and a cron heartbeat) - lives in [`FlyRank Internship Backend W6 BE-06/`](<./FlyRank Internship Backend W6 BE-06/>).
+
 From the repository root:
 
 W3 (SQLite archive):
@@ -53,6 +55,20 @@ copy .env.example .env
 python -m pip install -r requirements.txt
 ollama pull qwen2.5:3b
 python -m uvicorn src.main:app --reload --port 8010
+```
+
+BE-06 (needs local Ollama and Node.js; two terminals):
+
+```cmd
+cd "FlyRank Internship Backend W6 BE-06"
+python -m pip install -r requirements.txt
+set INNGEST_DEV=1
+python -m uvicorn src.main:app --port 8000
+```
+
+```cmd
+cd "FlyRank Internship Backend W6 BE-06"
+npx inngest-cli@latest dev -u http://localhost:8000/api/inngest --no-discovery
 ```
 
 Each folder has its own `README.md` with the full setup, proofs and evidence.
