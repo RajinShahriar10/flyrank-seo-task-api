@@ -161,6 +161,7 @@ def test_cost_log_has_prompt_model_tokens_duration_and_repair_flag(monkeypatch, 
     assert record["output_tokens"] == 5
     assert record["duration_ms"] == 7
     assert record["repair"] is True
+    assert record["repair_count"] == 1
     assert record["outcome"] == "ok"
 
 

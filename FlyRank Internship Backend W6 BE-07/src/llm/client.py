@@ -130,6 +130,7 @@ class LLMClient:
             "output_tokens": completion_tokens,
             "duration_ms": duration_ms,
             "repair": repair,
+            "repair_count": 1 if repair else 0,
             "attempt": attempt + 1,
             "outcome": outcome,
         }
