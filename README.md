@@ -12,6 +12,8 @@ BE-07 — **Put an LLM behind your API** (book record → validated category, su
 
 BE-06 - **Your first background job** (instant `202`, Inngest worker, status polling, retries, alerts, a cron heartbeat, plus idempotency and concurrency extras) - lives in [`FlyRank Internship Backend W6 BE-06/`](<./FlyRank Internship Backend W6 BE-06/>).
 
+BE-08 - **PDF report generator** (SQLite aggregations -> branded HTML -> Playwright PDF, generate/download endpoints, same-day idempotency, plus async Inngest job and Monday cron) - lives in [`FlyRank Internship Backend W6 BE-08/`](<./FlyRank Internship Backend W6 BE-08/>).
+
 From the repository root:
 
 W3 (SQLite archive):
@@ -69,6 +71,16 @@ python -m uvicorn src.main:app --port 8000
 ```cmd
 cd "FlyRank Internship Backend W6 BE-06"
 npx inngest-cli@latest dev -u http://localhost:8000/api/inngest --no-discovery
+```
+
+BE-08:
+
+```cmd
+cd "FlyRank Internship Backend W6 BE-08"
+python -m pip install -r requirements.txt
+python -m playwright install chromium
+python -m src.seed
+python -m uvicorn src.main:app --port 8000
 ```
 
 Each folder has its own `README.md` with the full setup, proofs and evidence.
