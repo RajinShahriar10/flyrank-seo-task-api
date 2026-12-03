@@ -10,7 +10,7 @@ BE-05 — **The polite scraper** (Books to Scrape → validated JSON with cache,
 
 BE-07 — **Put an LLM behind your API** (book record → validated category, summary and confidence via local Ollama) — lives in [`FlyRank Internship Backend W6 BE-07/`](<./FlyRank Internship Backend W6 BE-07/>).
 
-BE-06 - **Your first background job** (instant `202`, Inngest worker, status polling, retries, alerts and a cron heartbeat) - lives in [`FlyRank Internship Backend W6 BE-06/`](<./FlyRank Internship Backend W6 BE-06/>).
+BE-06 - **Your first background job** (instant `202`, Inngest worker, status polling, retries, alerts, a cron heartbeat, plus idempotency and concurrency extras) - lives in [`FlyRank Internship Backend W6 BE-06/`](<./FlyRank Internship Backend W6 BE-06/>).
 
 From the repository root:
 

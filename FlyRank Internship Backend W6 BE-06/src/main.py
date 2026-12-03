@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from src.alerts import read_alerts, send_alert
 from src.functions import heartbeat, make_report, say_hello
 from src.inngest_client import inngest_client
-from src.store import create_report, get_report, mark_failed
+from src.store import create_report, get_report, list_reports, mark_failed
 
 app = FastAPI(title="BE-06 background jobs", version="1.0.0")
 
@@ -62,6 +62,11 @@ async def request_report(payload: ReportRequest) -> JSONResponse:
         status_code=202,
         content={"id": report["id"], "status": report["status"]},
     )
+
+
+@app.get("/reports")
+def reports() -> dict[str, list[dict]]:
+    return {"reports": list_reports()}
 
 
 @app.get("/reports/{report_id}")

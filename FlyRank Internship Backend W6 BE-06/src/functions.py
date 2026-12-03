@@ -10,6 +10,7 @@ import inngest
 from src.ai import generate_report
 from src.alerts import send_alert
 from src.inngest_client import inngest_client
+from src.outbox import write_outbox
 from src.store import get_report, mark_done, mark_failed, summary
 
 
@@ -39,7 +40,12 @@ async def build_report(report_id: str, topic: str) -> dict:
 
     result = await asyncio.to_thread(generate_report, topic)
     updated = mark_done(report_id, result)
-    return updated or {}
+    if updated is not None:
+        return updated
+
+    # The in-memory store can disappear during the restart experiment. The job
+    # still finishes and can write its outbox; only the status lookup is gone.
+    return {"id": report_id, "topic": topic, "status": "done", "result": result}
 
 
 async def alert_on_failure(ctx: inngest.Context) -> None:
@@ -72,6 +78,8 @@ async def alert_on_failure(ctx: inngest.Context) -> None:
     fn_id="make-report",
     trigger=inngest.TriggerEvent(event="report/requested"),
     retries=2,
+    idempotency="event.data.id",
+    concurrency=[inngest.Concurrency(limit=2)],
     on_failure=alert_on_failure,
 )
 async def make_report(ctx: inngest.Context) -> dict:
@@ -80,7 +88,15 @@ async def make_report(ctx: inngest.Context) -> dict:
     topic = str(data["topic"])
 
     await ctx.step.sleep("do-the-slow-work", timedelta(seconds=8))
-    return await ctx.step.run("build-report", build_report, report_id, topic)
+    report = await ctx.step.run("build-report", build_report, report_id, topic)
+    outbox = await ctx.step.run(
+        "write-outbox",
+        write_outbox,
+        report_id,
+        topic,
+        report.get("result", {}),
+    )
+    return {"report_id": report_id, "outbox": outbox}
 
 
 @inngest_client.create_function(

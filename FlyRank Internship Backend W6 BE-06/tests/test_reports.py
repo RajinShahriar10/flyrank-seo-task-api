@@ -5,8 +5,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from src import store
-from src.functions import alert_on_failure, build_report, heartbeat
+from src.functions import alert_on_failure, build_report, heartbeat, make_report
 from src.main import app
+from src.outbox import write_outbox
 
 
 @pytest.fixture(autouse=True)
@@ -138,3 +139,39 @@ def test_heartbeat_logs_pending_done_failed_counts():
 
     assert result == {"pending": 1, "done": 1, "failed": 0}
     assert lines == [("heartbeat pending=%d done=%d failed=%d", 1, 1, 0)]
+
+
+def test_make_report_is_idempotent_and_capped_at_two():
+    assert make_report._opts.retries == 2
+    assert make_report._opts.idempotency == "event.data.id"
+    assert make_report._opts.concurrency[0].limit == 2
+
+
+def test_outbox_writes_the_same_file_for_the_same_report(monkeypatch, tmp_path):
+    monkeypatch.setattr("src.outbox.OUTBOX_DIR", tmp_path)
+    result = {
+        "title": "Cats",
+        "summary": "A report.",
+        "key_points": ["one", "two"],
+        "model": "qwen2.5:3b",
+    }
+
+    first = write_outbox("report-1", "cats", result)
+    second = write_outbox("report-1", "cats", result)
+
+    assert first == second
+    assert (tmp_path / "report-1.txt").read_text(encoding="utf-8").startswith(
+        "report_id: report-1"
+    )
+
+
+def test_list_reports_returns_statuses():
+    store.create_report("report-1", "cats")
+    store.create_report("report-2", "dogs")
+    store.mark_done("report-2", {"title": "Dogs"})
+
+    response = TestClient(app).get("/reports")
+
+    assert response.status_code == 200
+    statuses = {item["id"]: item["status"] for item in response.json()["reports"]}
+    assert statuses == {"report-1": "pending", "report-2": "done"}
