@@ -1,0 +1,9 @@
+# Generated artifacts and local state are recipes, not products.
+report.db
+reports/
+docs/*.pdf
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
