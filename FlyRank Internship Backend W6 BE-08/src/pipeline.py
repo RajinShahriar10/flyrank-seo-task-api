@@ -21,6 +21,11 @@ def daily_slot(report_date: str, days: int) -> str:
     return f"daily:{report_date}:{days}"
 
 
+def report_filename(report_date: str, report_id: str) -> str:
+    """A nice, collision-free filename; the database stores this address."""
+    return f"sales-report-{report_date}-{report_id[:8]}.pdf"
+
+
 async def generate_sync(days: int, force: bool = False) -> tuple[dict, bool]:
     """Run the whole pipeline inside the request; return (report, created).
 
@@ -39,7 +44,7 @@ async def generate_sync(days: int, force: bool = False) -> tuple[dict, bool]:
 
     data = get_report_data(days)
     report_id = uuid.uuid4().hex
-    filename = f"sales-report-{report_date}-{report_id[:8]}.pdf"
+    filename = report_filename(report_date, report_id)
     output = paths.REPORTS_DIR / filename
     await render_pdf(render_html(data), output)
 

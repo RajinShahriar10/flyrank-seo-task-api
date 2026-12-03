@@ -1,7 +1,11 @@
+import os
 import sys
 from pathlib import Path
 
 import pytest
+
+# The Inngest SDK refuses to serve without a signing key unless dev mode is on.
+os.environ.setdefault("INNGEST_DEV", "1")
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
