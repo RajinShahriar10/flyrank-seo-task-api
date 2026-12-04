@@ -14,6 +14,8 @@ BE-06 - **Your first background job** (instant `202`, Inngest worker, status pol
 
 BE-08 - **PDF report generator** (SQLite aggregations -> branded HTML -> Playwright PDF, generate/download endpoints, same-day idempotency, plus async Inngest job and Monday cron) - lives in [`FlyRank Internship Backend W6 BE-08/`](<./FlyRank Internship Backend W6 BE-08/>).
 
+BE-09 - **AI decision flow** (React Flow YES/NO canvas -> Inngest step per node -> local Ollama decisions -> live trace, logs, history and JSON import/export) - lives in [`FlyRank Internship Backend W6 BE-09/`](<./FlyRank Internship Backend W6 BE-09/>).
+
 From the repository root:
 
 W3 (SQLite archive):
@@ -81,6 +83,21 @@ python -m pip install -r requirements.txt
 python -m playwright install chromium
 python -m src.seed
 python -m uvicorn src.main:app --port 8000
+```
+
+BE-09 (needs local Ollama and Node.js; two terminals):
+
+```cmd
+cd "FlyRank Internship Backend W6 BE-09"
+npm install
+copy .env.example .env.local
+ollama pull qwen2.5:3b
+npm run dev
+```
+
+```cmd
+cd "FlyRank Internship Backend W6 BE-09"
+npm run inngest
 ```
 
 Each folder has its own `README.md` with the full setup, proofs and evidence.
